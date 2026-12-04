@@ -84,9 +84,15 @@ async function receive(message: HarnessMessage) {
   }
   // The app forgot this browser: it pairs again from scratch. The harness closes the socket.
   if (message.type === "refused" && message.reason === "not_paired") return chrome.storage.local.remove("token")
-  if (message.type === "egress") return state.egress.get(message.request)?.(message.allowed)
+  if (message.type === "egress") {
+    const answer = state.egress.get(message.request)
+    return typeof answer === "function" ? answer(message.allowed === true) : undefined
+  }
   if (message.type !== "request") return
-  const handler = HANDLERS[message.method]
+  // Only the handlers declared here: a method such as `constructor` or `__proto__` must not reach
+  // whatever the object inherits.
+  const handler =
+    typeof message.method === "string" && Object.hasOwn(HANDLERS, message.method) ? HANDLERS[message.method] : undefined
   const outcome: ExtensionMessage = await (handler
     ? handler(message.params)
     : Promise.reject(new Refusal("unsupported", `Unknown request ${message.method}`))
@@ -122,7 +128,7 @@ const HANDLERS: Record<string, (params: Record<string, unknown>) => Promise<unkn
   "tabs.wait": async (params) => {
     const tab = await scoped(params.tabId)
     // An input that starts a navigation does not mark the tab loading at once.
-    if (typeof params.settleMs === "number") await sleep(Math.min(params.settleMs, 2000))
+    if (typeof params.settleMs === "number") await sleep(boundedMs(params.settleMs, 2000))
     const deadline = Date.now() + 30_000
     const loaded = async (): Promise<chrome.tabs.Tab> => {
       const current = await chrome.tabs.get(tab.id!)
@@ -312,6 +318,9 @@ const navigable = (url: unknown) =>
 
 const portOf = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value > 0 && value < 65536 ? value : DEFAULT_PORT
+
+/** A wait the harness asks for, kept between 0 and `max` (NaN and negatives are 0). */
+const boundedMs = (ms: number, max: number) => (ms > 0 ? (ms < max ? ms : max) : 0)
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 

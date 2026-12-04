@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { request as httpRequest } from "node:http"
-import { startEngineProxy } from "./engine-proxy"
+import { connect } from "node:net"
+import { engineOrigin, engineTarget, startEngineProxy } from "./engine-proxy"
 
 /** An engine that wants its password, as OpenCode 2 does, with an event stream and a socket. */
 const authorization = `Basic ${btoa("opencode:secret")}`
@@ -84,6 +85,36 @@ describe("the engine proxy", () => {
       ).end()
     })
     expect(status).toBe(403)
+  })
+
+  test("sends nothing to a host a request names, only to the engine", async () => {
+    // A raw request line: an HTTP client would rewrite an absolute-form target before sending it.
+    const status = (path: string) =>
+      new Promise<number>((resolve) => {
+        const socket = connect(port, "127.0.0.1", () =>
+          socket.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`),
+        )
+        socket.once("data", (data) => {
+          resolve(Number(data.toString().split(" ")[1]))
+          socket.destroy()
+        })
+      })
+    expect(await status("http://169.254.169.254/latest/meta-data/")).toBe(400)
+    expect(await status("//attacker.example/api/info")).toBe(400)
+    expect(await status("/api/info")).toBe(200)
+  })
+
+  test("takes only an engine on this computer, and keeps every target on it", () => {
+    expect(() => engineOrigin("http://169.254.169.254")).toThrow()
+    expect(() => engineOrigin("http://10.0.0.5:4096")).toThrow()
+    expect(() => engineOrigin("file:///etc/passwd")).toThrow()
+    expect(engineOrigin("http://127.0.0.1:4096/x").href).toBe("http://127.0.0.1:4096/")
+    expect(engineOrigin("http://[::1]:4096").host).toBe("[::1]:4096")
+    const engine = engineOrigin("http://127.0.0.1:4096")
+    expect(engineTarget("/api/info?x=1", engine)?.href).toBe("http://127.0.0.1:4096/api/info?x=1")
+    expect(engineTarget("http://evil.example/", engine)).toBeUndefined()
+    expect(engineTarget("//evil.example/", engine)).toBeUndefined()
+    expect(engineTarget("/\\evil.example/", engine)).toBeUndefined()
   })
 
   test("serves a process on this computer, the desktop's own window and request bodies", async () => {

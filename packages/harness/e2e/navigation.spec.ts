@@ -62,7 +62,7 @@ for (const entry of offered(false)) {
     await page.getByRole("button", { name: "Search", exact: true }).click()
     const palette = page.getByRole("dialog", { name: "Search", exact: true })
     await palette.getByRole("textbox", { name: "Search" }).fill(entry.title)
-    const exact = new RegExp(`^${entry.title.replace(/[()]/g, "\\$&")}$`)
+    const exact = new RegExp(`^${entry.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)
     await palette.locator(".fc-palette-item", { has: page.locator(".fc-palette-label", { hasText: exact }) }).first().click()
     await expectOpen(page, entry)
   })
