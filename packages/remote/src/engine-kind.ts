@@ -15,7 +15,7 @@ export async function detectEngine(
   fetchImpl: Fetch = fetch,
   init?: RequestInit,
 ): Promise<EngineDetection> {
-  const base = baseUrl.replace(/\/+$/, "")
+  const base = withoutTrailingSlashes(baseUrl)
   // 1.x first, and alone when it answers: a 1.x engine proxies unknown paths such as `/api/info` to
   // its hosted web UI, so probing 2.x first would cost every healthy start a request to the internet.
   const health = await readJson(fetchImpl, `${base}/global/health`, init)
@@ -33,7 +33,7 @@ export async function detectEngine(
  * path with the HTML of its web UI, and a status code alone would read that as 2.x.
  */
 export async function openCodeV2Version(baseUrl: string, fetchImpl: Fetch = fetch, init?: RequestInit) {
-  const info = await readJson(fetchImpl, `${baseUrl.replace(/\/+$/, "")}/api/info`, init)
+  const info = await readJson(fetchImpl, `${withoutTrailingSlashes(baseUrl)}/api/info`, init)
   return typeof info?.version === "string" ? info.version : undefined
 }
 
@@ -44,7 +44,7 @@ export async function openCodeV2Version(baseUrl: string, fetchImpl: Fetch = fetc
  * names: 1.x refuses with plain text.
  */
 export async function openCodeV2Locked(baseUrl: string, fetchImpl: Fetch = fetch, init?: RequestInit) {
-  const response = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/api/info`, {
+  const response = await fetchImpl(`${withoutTrailingSlashes(baseUrl)}/api/info`, {
     ...init,
     signal: init?.signal ?? AbortSignal.timeout(2000),
   }).catch(() => undefined)
@@ -73,4 +73,11 @@ async function readJson(fetchImpl: Fetch, url: string, init?: RequestInit) {
     return undefined
   }
   return (await response.json().catch(() => undefined)) as Record<string, unknown> | undefined
+}
+
+/** `baseUrl` without its trailing slashes, in linear time (`/\/+$/` backtracks on a run of slashes). */
+function withoutTrailingSlashes(baseUrl: string) {
+  let end = baseUrl.length
+  while (end > 0 && baseUrl[end - 1] === "/") end--
+  return baseUrl.slice(0, end)
 }

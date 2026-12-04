@@ -173,8 +173,9 @@ export function startRelayHost(input: {
         return input.onStatus?.("online")
       }
       if (message.t === "push-result") {
-        pushes.get(message.id)?.(message.status)
-        return void pushes.delete(message.id)
+        const settle = pushes.get(message.id)
+        pushes.delete(message.id)
+        return void (typeof settle === "function" ? settle(message.status) : undefined)
       }
       if (message.t === "open") {
         const wire = new Wire(

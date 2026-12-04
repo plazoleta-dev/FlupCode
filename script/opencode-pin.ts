@@ -132,7 +132,7 @@ async function registryIntegrity(version: string) {
   const entries = await Promise.all(
     PLATFORMS.map(async (platform) => {
       const name = `@opencode/cli-${platform}`
-      const response = await fetch(`${REGISTRY}/${name.replace("/", "%2f")}/${version}`)
+      const response = await fetch(`${REGISTRY}/${name.replaceAll("/", "%2f")}/${version}`)
       if (!response.ok) throw new Error(`GET ${name}@${version} answered ${response.status}`)
       const integrity = ((await response.json()) as { dist?: { integrity?: string } }).dist?.integrity
       if (!integrity?.startsWith("sha512-")) throw new Error(`${name}@${version} publishes no sha512`)
@@ -238,7 +238,7 @@ async function publishedAt(version: string) {
 }
 
 async function packument(name: string) {
-  const response = await fetch(`${REGISTRY}/${name.replace("/", "%2f")}`)
+  const response = await fetch(`${REGISTRY}/${name.replaceAll("/", "%2f")}`)
   if (!response.ok) throw new Error(`GET ${name} answered ${response.status}`)
   return (await response.json()) as { versions: Record<string, unknown>; time: Record<string, string> }
 }
