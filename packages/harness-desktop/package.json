@@ -155,7 +155,7 @@
     "@flupcode/remote": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
-    "electron": "42.3.3",
+    "electron": "42.11.16",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5",
     "typescript": "catalog:"
