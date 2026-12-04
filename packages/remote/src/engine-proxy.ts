@@ -100,8 +100,13 @@ function isLoopback(hostname: string) {
 export function engineTarget(target: string | undefined, engine: URL) {
   const path = target ?? "/"
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return undefined
-  const url = new URL(path, engine)
-  if (url.origin !== engine.origin) return undefined
+  const parsed = new URL(path, "http://engine.invalid")
+  if (parsed.host !== "engine.invalid") return undefined
+  // The engine's own URL, with only the request's path and query copied in: nothing the request
+  // carries reaches the scheme, host or port.
+  const url = new URL(engine.href)
+  url.pathname = parsed.pathname
+  url.search = parsed.search
   return url
 }
 
