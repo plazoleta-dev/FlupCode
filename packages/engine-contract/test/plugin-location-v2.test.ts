@@ -69,7 +69,9 @@ describe.skipIf(!run)("FlupCode's plugins in FlupCode's own folder (HE-04)", () 
     expect(Object.fromEntries(loaded.map((plugin) => [plugin.id, plugin.state?.status]))).toEqual(
       Object.fromEntries(ours.map((id) => [id, "active"])),
     )
-    expect(loaded.map((plugin) => dirname(dirname(plugin.source!.path!)))).toEqual(loaded.map(() => managed))
+    // 2.0 reported a plugin's `<folder>/index.js`, 2.1 on the folder itself.
+    const folder = (path: string) => (path.endsWith("/index.js") ? dirname(path) : path)
+    expect(loaded.map((plugin) => dirname(folder(plugin.source!.path!)))).toEqual(loaded.map(() => managed))
   })
 
   test("the reader's own global plugin and config still load in FlupCode's engine", async () => {

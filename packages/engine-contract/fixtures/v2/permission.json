@@ -10,6 +10,7 @@
     "session.instructions.updated",
     "session.renamed",
     "session.step.ended",
+    "session.step.first-token",
     "session.step.started",
     "session.step.streamed",
     "session.text.delta",

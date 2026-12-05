@@ -721,9 +721,9 @@ export function createV2Domains(
       ) as Awaited<ReturnType<EngineClient["mcp"]["config"]>>["data"],
     }),
     /**
-     * A server is written under `mcp.servers`, in 2.x's own shape: the engine drops `codemode` from
-     * one written the 1.x way (`mcp.<name>`), so Code Mode could not be turned off there. One still
-     * written that way in this file moves over whole, with what the form does not send (`oauth`).
+     * A server is written under `mcp.servers`, in 2.x's own shape (2.0 dropped `codemode` from one
+     * written the 1.x way, `mcp.<name>`). One still written that way in this file moves over whole,
+     * with what the form does not send (`oauth`).
      */
     add: async (input) => {
       const scope = input.scope ?? "global"

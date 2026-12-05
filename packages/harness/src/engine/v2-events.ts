@@ -265,7 +265,6 @@ export function createV2Transcript() {
             reason: event.data.reason,
             model: event.data.model,
             summary: event.data.text,
-            recent: event.data.recent,
             cost: event.data.cost,
             tokens: event.data.tokens,
             time: { created: event.created },

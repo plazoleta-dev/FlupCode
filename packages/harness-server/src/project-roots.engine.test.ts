@@ -28,6 +28,8 @@ beforeAll(async () => {
   repository = new SqliteRoutineRepository(":memory:")
   scheduler = new RoutineScheduler({ repository, engineURL: contract.url, authorization: contract.authorization })
   handler = createHarnessHandler(repository, scheduler)
+  // Since 2.1 the folder the engine starts in is not a project until something opens it there.
+  await scheduler.engine.createSession({ directory: contract.project })
 }, 120_000)
 
 afterAll(async () => {

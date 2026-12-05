@@ -114,9 +114,17 @@ export function toMessage(message: V2Message): SessionMessageInfo | undefined {
       command: message.command,
       output: message.output?.output ?? "",
     }
-  // Only a finished compaction has a summary to show; one still running, or failed, has none.
+  // Only a finished compaction has a summary to show; one still running, or failed, has none. Since
+  // 2.1 a compaction keeps its tail by reference (`metadata.keepID`); only one written before that
+  // still carries the kept text, which the engine moves to `metadata.recent`.
   if (message.type === "compaction" && message.status === "completed")
-    return { ...base, type: "compaction", reason: message.reason, summary: message.summary, recent: message.recent }
+    return {
+      ...base,
+      type: "compaction",
+      reason: message.reason,
+      summary: message.summary,
+      recent: typeof message.metadata?.recent === "string" ? message.metadata.recent : "",
+    }
   return undefined
 }
 
@@ -392,18 +400,13 @@ export function toProviderDirectory(input: {
  * in milliseconds), whichever way the file writes them.
  *
  * 2.x reads a file's `mcp` block both ways: `mcp.servers.<name>` in its own shape, and `mcp.<name>` as
- * 1.x wrote it, which it converts. A server written both ways is the `mcp.servers` one, whole. The
- * conversion carries no `codemode`, so a 1.x entry is under Code Mode whatever it says, and reads so.
+ * 1.x wrote it, which it converts, `codemode` included since 2.1. A server written both ways is the
+ * `mcp.servers` one, whole.
  */
 export function toMcpConfigs(mcp: unknown) {
   if (!isRecord(mcp)) return {}
   return Object.fromEntries([
-    ...Object.entries(mcp)
-      .filter((entry): entry is [string, McpConfig] => isMcpServer(entry[1]))
-      .map(([name, server]) => [
-        name,
-        Object.fromEntries(Object.entries(server).filter(([key]) => key !== "codemode")) as McpConfig,
-      ]),
+    ...Object.entries(mcp).filter((entry): entry is [string, McpConfig] => isMcpServer(entry[1])),
     ...Object.entries(isRecord(mcp.servers) ? mcp.servers : {})
       .filter((entry): entry is [string, Record<string, unknown>] => isMcpServer(entry[1]))
       .map(([name, server]) => {
