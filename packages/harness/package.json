@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@flupcode/harness",
-  "version": "4.3.2",
+  "version": "4.7.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,7 @@
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "dompurify": "catalog:",
-    "katex": "0.16.27",
+    "katex": "0.18.2",
     "marked": "catalog:",
     "marked-shiki": "catalog:",
     "morphdom": "2.7.8",

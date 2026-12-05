@@ -638,7 +638,7 @@ describe("source provenance (env > block > default)", () => {
 })
 
 /** A descriptor's path with its `*` filled: a provider id for consent, a decision kind for `models`. */
-const concreteLeaf = (path: string) => path.replace("*", path.startsWith("models.") ? "completion" : "jev")
+const concreteLeaf = (path: string) => path.replaceAll("*", path.startsWith("models.") ? "completion" : "jev")
 
 describe("source mirrors the resolver on partial and malformed blocks", () => {
   test("every writable leaf is block only when the block carries its declared type", () => {

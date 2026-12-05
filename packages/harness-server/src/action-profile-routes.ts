@@ -9,6 +9,7 @@
 import { listActionProfiles, removeActionProfile, writeActionProfile } from "./action-config"
 import type { ActionProfileScope } from "./config-files"
 import { ConfigWriteError } from "./config-write"
+import { internalErrorMessage } from "./route-errors"
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -78,5 +79,5 @@ const dispatch = async (request: Request, segments: string[]): Promise<Response>
 
 const failure = (cause: unknown): Response => {
   if (cause instanceof ConfigWriteError) return error(cause.message, cause.code, cause.status)
-  return error(cause instanceof Error ? cause.message : String(cause), "internal_error", 500)
+  return error(internalErrorMessage("The action config writer", cause), "internal_error", 500)
 }

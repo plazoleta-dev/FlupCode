@@ -95,8 +95,15 @@ export function parseVaultKey(value: string | undefined): Buffer | undefined {
   if (HEX_KEY.test(trimmed)) return Buffer.from(trimmed, "hex")
   const decoded = Buffer.from(trimmed, "base64")
   if (decoded.byteLength !== KEY_BYTES) return undefined
-  if (decoded.toString("base64").replace(/=+$/, "") !== trimmed.replace(/=+$/, "")) return undefined
+  if (withoutPadding(decoded.toString("base64")) !== withoutPadding(trimmed)) return undefined
   return decoded
+}
+
+/** Base64 without its `=` padding, in linear time (`/=+$/` backtracks on a run of `=`). */
+function withoutPadding(value: string) {
+  let end = value.length
+  while (end > 0 && value[end - 1] === "=") end--
+  return value.slice(0, end)
 }
 
 export function createVault(options: { store: CredentialStore; key: Buffer }): CredentialVault {

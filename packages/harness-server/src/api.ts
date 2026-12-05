@@ -481,6 +481,7 @@ import { handleUsageIngest, learnSession } from "./usage-ledger"
 import type { createUsagePricing } from "./usage-pricing"
 import { FINDINGS_INSTRUCTION } from "./findings"
 import { capturedPrompts, instructionsFor, readInstruction, usedTools } from "./context"
+import { causeMessage, internalErrorMessage } from "./route-errors"
 
 const splitPath = (request: Request) => new URL(request.url).pathname.split("/").filter(Boolean)
 
@@ -1233,7 +1234,7 @@ export const createHarnessHandler = (
         )
       } catch (cause) {
         if (cause instanceof InvalidModelError) return error(cause.message, 400)
-        return error(cause instanceof Error ? cause.message : String(cause), 500)
+        return error(internalErrorMessage("The request", cause), 500)
       }
     }
     if (path[1] === "runs" && request.method === "GET" && path[2] && path[3] === "tasks") {
@@ -1403,7 +1404,7 @@ export const createHarnessHandler = (
         return resumed ? json({ data: resumed }, 202) : error("Run not found", 404)
       } catch (cause) {
         if (cause instanceof GitError) return error(cause.message, cause.status)
-        return error(cause instanceof Error ? cause.message : String(cause), 409)
+        return error(causeMessage(cause, "The operation could not be completed"), 409)
       }
     }
     // Doing a task again (H-12), as a new task of the same run, optionally on another model.
@@ -1414,7 +1415,7 @@ export const createHarnessHandler = (
         const created = scheduler.retryTask(path[2], { model: modelFrom(body?.model) })
         return created ? json({ data: created }, 202) : error("Task not found", 404)
       } catch (cause) {
-        return error(cause instanceof Error ? cause.message : String(cause), 409)
+        return error(causeMessage(cause, "The operation could not be completed"), 409)
       }
     }
     // Taking a queued task off the run (HF-4). Running work is stopped with the run, not alone.
@@ -1424,7 +1425,7 @@ export const createHarnessHandler = (
         const cancelled = scheduler.cancelTask(path[2])
         return cancelled ? json({ data: cancelled }) : error("Task not found", 404)
       } catch (cause) {
-        return error(cause instanceof Error ? cause.message : String(cause), 409)
+        return error(causeMessage(cause, "The operation could not be completed"), 409)
       }
     }
     if (path[1] === "runs" && request.method === "DELETE" && !path[2]) {
@@ -2007,7 +2008,7 @@ export const createHarnessHandler = (
         return json({ data: await scheduler.fork(path[2]) }, 202)
       } catch (cause) {
         if (cause instanceof GitError || cause instanceof ForkError) return error(cause.message, cause.status)
-        return error(cause instanceof Error ? cause.message : String(cause), 409)
+        return error(causeMessage(cause, "The operation could not be completed"), 409)
       }
     }
     if (path[1] === "checkpoints" && path[2] && !path[3] && request.method === "DELETE") {
@@ -2230,7 +2231,7 @@ export const createHarnessHandler = (
         if (cause instanceof UnknownWorkflowError) return error(cause.message, 404)
         if (cause instanceof MissingInputsError) return error(cause.message, 400)
         if (cause instanceof UnknownTaskError) return error(cause.message, 400)
-        return error(cause instanceof Error ? cause.message : String(cause), 500)
+        return error(internalErrorMessage("The request", cause), 500)
       }
     }
     if (path[1] !== "routines") return error("Not found", 404)
@@ -2275,7 +2276,7 @@ export const createHarnessHandler = (
         if (cause instanceof RoutineBusyError) return error(cause.message, 409)
         if (cause instanceof UnknownWorkflowError) return error(cause.message, 404)
         if (cause instanceof MissingInputsError) return error(cause.message, 400)
-        return error(cause instanceof Error ? cause.message : String(cause), 500)
+        return error(internalErrorMessage("The request", cause), 500)
       }
     }
     if (action === "runs" && runID && path[5] === "stop" && request.method === "POST") {

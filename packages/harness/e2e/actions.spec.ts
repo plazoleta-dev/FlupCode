@@ -222,7 +222,7 @@ test("/actions with a request sends it to the agent instead of opening the scree
   await expect(page.locator(".fc-actions-screen")).toHaveCount(0)
 })
 
-test("hides Actions and the agent browser toggle outside the desktop app", async ({ page }) => {
+test("hides Actions outside the desktop app", async ({ page }) => {
   await setup(page, false)
   // The Code nav rendered, so absence below is the web build hiding entries, not a loading page.
   await expect(page.locator(".fc-nav").getByRole("button", { name: /Runs/ })).toBeVisible()
@@ -230,12 +230,15 @@ test("hides Actions and the agent browser toggle outside the desktop app", async
   await expect(page.locator(".fc-menu").getByText("Remote control", { exact: true })).toBeVisible()
   await expect(page.locator(".fc-menu").getByText(/^(Actions|Acciones)$/)).toHaveCount(0)
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: /Agent browser|Navegador del agente/ })).toHaveCount(0)
+  // The agent browser needs the desktop app, so its menu entry is not offered here.
+  await page.getByRole("button", { name: "Menu" }).click()
+  await expect(page.locator(".fc-menu").getByText(/^(Agent browser|Navegador del agente)$/)).toHaveCount(0)
 })
 
 test("sizes the live agent browser to its panel and takes over an idle session", async ({ page }) => {
   const { calls } = await setup(page, true)
-  await page.getByRole("button", { name: /Agent browser|Navegador del agente/ }).click()
+  await page.getByRole("button", { name: "Menu" }).click()
+  await page.locator(".fc-menu").getByText(/^(Agent browser|Navegador del agente)$/).click()
   const panel = page.locator(".fc-agent-browser")
   await expect(panel.locator(".fc-agent-browser-viewport")).toBeVisible()
 

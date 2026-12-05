@@ -15,6 +15,7 @@ import type { BrowserAttach } from "./browser-attach"
 import type { BrowserBridge } from "./browser-bridge"
 import { BrowserError } from "./browser-driver"
 import { NavigationBlockedError } from "./browser-egress"
+import { internalErrorMessage } from "./route-errors"
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -175,5 +176,5 @@ const failure = (cause: unknown): Response => {
   if (cause instanceof NavigationBlockedError)
     return json({ error: "navigation_blocked", code: "navigation_blocked", reason: cause.reason }, 403)
   if (cause instanceof BrowserError) return error(cause.message, cause.code, cause.status)
-  return error(cause instanceof Error ? cause.message : String(cause), "internal_error", 500)
+  return error(internalErrorMessage("The browser", cause), "internal_error", 500)
 }

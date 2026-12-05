@@ -25,7 +25,7 @@ export async function startEngineProxy(input: {
   origins?: string[]
 }) {
   const hostname = input.hostname ?? "127.0.0.1"
-  const engine = new URL(input.engine)
+  const engine = engineOrigin(input.engine)
   const origins = new Set([...WEB_ORIGINS, ...extraOrigins(), ...(input.origins ?? [])])
   const hosts = new Set(["127.0.0.1", "localhost", "[::1]"].map((host) => `${host}:${input.port}`))
 
@@ -40,11 +40,13 @@ export async function startEngineProxy(input: {
   // The terminal's socket: the same checks, then the upgrade goes to the engine with the credential.
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (refuse(request, hosts, origins)) return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n")
+    const target = engineTarget(request.url, engine)
+    if (!target) return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
     const upstream = connect(Number(engine.port || 80), engine.hostname, () => {
       const headers = Object.entries({ ...request.headers, host: engine.host, authorization: input.authorization })
         .filter((entry): entry is [string, string | string[]] => entry[1] !== undefined)
         .flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((item) => `${name}: ${item}`))
-      upstream.write([`${request.method} ${request.url} HTTP/1.1`, ...headers, "", ""].join("\r\n"))
+      upstream.write([`${request.method} ${target.pathname}${target.search} HTTP/1.1`, ...headers, "", ""].join("\r\n"))
       if (head.length > 0) upstream.write(head)
       upstream.pipe(socket)
       socket.pipe(upstream)
@@ -69,6 +71,43 @@ export async function startEngineProxy(input: {
         server.closeAllConnections?.()
       }),
   }
+}
+
+/**
+ * The engine the proxy signs in to, checked once: it is the only place the proxy sends the credential,
+ * so it must be an http(s) origin on this computer. Nothing a request carries can name another.
+ */
+export function engineOrigin(raw: string) {
+  const url = new URL(raw)
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error(`The engine must be served over http(s), not ${url.protocol}`)
+  if (!isLoopback(url.hostname)) throw new Error(`The engine must be on this computer, not at ${url.hostname}`)
+  if (url.username || url.password) throw new Error("The engine URL must not carry credentials")
+  return new URL(url.origin)
+}
+
+function isLoopback(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase()
+  if (host === "localhost" || host === "::1") return true
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+}
+
+/**
+ * Where on the engine a request goes, or nothing. Only an origin-form target (`/path?query`) is
+ * served: an absolute-form one (`http://169.254.169.254/...`) or a scheme-relative one (`//host/...`)
+ * would otherwise resolve against another host and carry the engine's credential there.
+ */
+export function engineTarget(target: string | undefined, engine: URL) {
+  const path = target ?? "/"
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return undefined
+  const parsed = new URL(path, "http://engine.invalid")
+  if (parsed.host !== "engine.invalid") return undefined
+  // The engine's own URL, with only the request's path and query copied in: nothing the request
+  // carries reaches the scheme, host or port.
+  const url = new URL(engine.href)
+  url.pathname = parsed.pathname
+  url.search = parsed.search
+  return url
 }
 
 /** FlupCode's web app, where it is published and where it runs in development. */
@@ -124,8 +163,10 @@ async function forward(
   // The body goes on as the engine sent it, so it must not be compressed under a length that no
   // longer holds.
   headers.set("accept-encoding", "identity")
+  const target = engineTarget(request.url, engine)
+  if (!target) return void response.writeHead(400, { ...cors, "content-type": "text/plain" }).end("Bad request target")
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : Readable.toWeb(request)
-  const answer = await fetch(new URL(request.url ?? "/", engine), {
+  const answer = await fetch(target, {
     method: request.method,
     headers,
     signal: abort.signal,

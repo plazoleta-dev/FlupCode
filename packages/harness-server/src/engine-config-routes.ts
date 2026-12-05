@@ -9,6 +9,7 @@
 
 import { ConfigWriteError } from "./config-write"
 import { patchEngineConfig, readEngineConfig, type EngineConfigScope } from "./engine-config"
+import { internalErrorMessage } from "./route-errors"
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -36,7 +37,7 @@ export async function handleEngineConfigRequest(request: Request): Promise<Respo
     return error("Not found", "not_found", 404)
   } catch (cause) {
     if (cause instanceof ConfigWriteError) return error(cause.message, cause.code, cause.status)
-    return error(cause instanceof Error ? cause.message : String(cause), "internal_error", 500)
+    return error(internalErrorMessage("The engine config writer", cause), "internal_error", 500)
   }
 }
 

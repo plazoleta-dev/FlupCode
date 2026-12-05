@@ -65,7 +65,7 @@ export async function installOpenCodeV2(
   if (!pinned)
     throw new Error(`${name}@${version} has no pinned sha512 in opencode-v2.ts; pin it with script/opencode-pin.ts`)
   const registry = input.registry ?? REGISTRY
-  const packument = await fetchJson(`${registry}/${name.replace("/", "%2f")}`)
+  const packument = await fetchJson(`${registry}/${name.replaceAll("/", "%2f")}`)
   const published = Date.parse(String((packument.time as Record<string, string> | undefined)?.[version]))
   const age = Math.floor((Date.now() - published) / 1000)
   if (!Number.isFinite(published) || age < (input.minimumReleaseAge ?? 0))
