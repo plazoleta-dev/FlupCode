@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { importV1History, openCodeV1Database, rollbackV1Import } from "./v1-import"
+import { importV1History, importV1Memories, openCodeV1Database, rollbackV1Import } from "./v1-import"
 
 const folders: string[] = []
 afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true })))
@@ -95,5 +95,75 @@ describe("importV1History", () => {
 
   test("defaults to where a released 1.x engine keeps its database", () => {
     expect(openCodeV1Database({ XDG_DATA_HOME: "/data" })).toBe(join("/data", "opencode", "opencode.db"))
+  })
+})
+
+describe("importV1Memories", () => {
+  test("waits for a location's memory plugin to load before reading or writing there", async () => {
+    const memory = {
+      id: "mem_branch",
+      scope: "project",
+      scopeID: "/work",
+      kind: "fact",
+      title: "Branch",
+      content: "Releases are cut from main",
+      tags: [],
+      status: "active",
+      confidence: 1,
+      importance: 0.5,
+      directory: "/work",
+    }
+    let unavailable = 2
+    const created: unknown[] = []
+    const fake = (async (url: URL | string, init?: RequestInit) => {
+      const target = new URL(url)
+      if (target.pathname === "/project") return Response.json([{ worktree: "/work" }])
+      if (target.pathname === "/api/memory")
+        return Response.json({
+          data:
+            target.searchParams.get("status") === "active" && target.searchParams.get("location[directory]")
+              ? [memory]
+              : [],
+        })
+      // The 2.x engine: the project's plugins are still loading for its first requests there.
+      if (target.searchParams.get("location[directory]") === "/work" && unavailable-- > 0)
+        return Response.json(
+          { _tag: "RpcError", type: "rpc.unavailable", message: "RPC is unavailable: flupcode.memory" },
+          { status: 400 },
+        )
+      if (target.pathname.endsWith("/create")) created.push(JSON.parse(String(init?.body)).input)
+      return Response.json({ output: target.pathname.endsWith("/list") ? [] : {} })
+    }) as typeof fetch
+    const result = await importV1Memories({
+      from: { url: "http://v1.test" },
+      to: { url: "http://v2.test" },
+      fetch: fake,
+      pluginWaitMs: 5_000,
+    })
+    expect(result).toEqual({ found: 1, imported: 1 })
+    expect(created).toMatchObject([{ scope: "project", title: "Branch" }])
+  })
+
+  test("gives up on a plugin that never loads, naming it", async () => {
+    const fake = (async (url: URL | string) => {
+      const target = new URL(url)
+      if (target.pathname === "/project") return Response.json([])
+      if (target.pathname === "/api/memory")
+        return Response.json({
+          data:
+            target.searchParams.get("status") === "active"
+              ? [{ id: "m", scope: "global", title: "T", content: "C" }]
+              : [],
+        })
+      return Response.json({ type: "rpc.unavailable" }, { status: 400 })
+    }) as typeof fetch
+    await expect(
+      importV1Memories({
+        from: { url: "http://v1.test" },
+        to: { url: "http://v2.test" },
+        fetch: fake,
+        pluginWaitMs: 300,
+      }),
+    ).rejects.toThrow(/memory plugin answered 400/)
   })
 })

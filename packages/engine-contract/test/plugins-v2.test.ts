@@ -167,7 +167,7 @@ const evidence: Record<string, () => Promise<void> | void> = {
     const plugins = (await call("GET", "/api/plugin")) as {
       data: Array<{ source?: { path?: string }; state?: { status?: string } }>
     }
-    const mine = plugins.data.find((plugin) => plugin.source?.path?.endsWith("/flupcode-tasks/index.js"))
+    const mine = plugins.data.find((plugin) => pluginFolder(plugin.source?.path)?.endsWith("/flupcode-tasks"))
     expect(mine?.state?.status).toBe("active")
   },
   "flupcode-artifact-write.js": async () => {
@@ -342,10 +342,12 @@ describe.skipIf(!run)("FlupCode's OpenCode 2 plugins", () => {
     const plugins = (await call("GET", "/api/plugin")) as {
       data: Array<{ source?: { path?: string }; state?: { status?: string; error?: string } }>
     }
-    // Each from its own folder under FlupCode's config folder (HE-04): `<folder>/index.js`.
+    // Each from its own folder under FlupCode's config folder (HE-04).
     const ours = plugins.data.filter((plugin) => plugin.source?.path?.includes("/flupcode/engine-plugins/"))
     expect(
-      Object.fromEntries(ours.map((plugin) => [`${basename(dirname(plugin.source!.path!))}.js`, plugin.state?.status])),
+      Object.fromEntries(
+        ours.map((plugin) => [`${basename(pluginFolder(plugin.source!.path!)!)}.js`, plugin.state?.status]),
+      ),
     ).toEqual(Object.fromEntries(installed.map((file) => [file, "active"])))
   })
 
@@ -458,4 +460,9 @@ function startHarness() {
     all: () => calls,
     stop: () => server.stop(true),
   }
+}
+
+/** The folder a plugin came from: 2.0 reported its `index.js`, 2.1 on reports the folder itself. */
+function pluginFolder(path: string | undefined) {
+  return path?.endsWith("/index.js") ? dirname(path) : path
 }

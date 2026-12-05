@@ -406,18 +406,30 @@ export class V2Engine {
     input: Record<string, unknown>,
     options: { directory?: string; signal?: AbortSignal } = {},
   ) {
-    const answer = await call(
-      this.client.rpc.call(
-        {
-          rpcID: "experimental.browser",
-          method,
-          input: input as JsonValue,
-          ...(options.directory ? { location: { directory: options.directory } } : {}),
-        },
-        options.signal ? { signal: options.signal } : undefined,
-      ),
-    )
-    return answer.output as unknown
+    const send = () =>
+      call(
+        this.client.rpc.call(
+          {
+            rpcID: "experimental.browser",
+            method,
+            input: input as JsonValue,
+            ...(options.directory ? { location: { directory: options.directory } } : {}),
+          },
+          options.signal ? { signal: options.signal } : undefined,
+        ),
+      )
+    // Since 2.1 the engine loads a location's plugins after that location's first request and answers
+    // their RPCs "unavailable" until then: a session's folder the engine has just opened waits for it.
+    const deadline = Date.now() + RPC_LOAD_WAIT_MS
+    for (;;) {
+      try {
+        return (await send()).output as unknown
+      } catch (cause) {
+        const loading = cause instanceof Error && cause.message.startsWith("RPC is unavailable")
+        if (!loading || Date.now() >= deadline || options.signal?.aborted) throw cause
+        await Bun.sleep(250)
+      }
+    }
   }
 
   /** The attach protocol's `control` events, as the engine emits them, until `signal` ends. */
@@ -643,6 +655,9 @@ function toTranscriptMessage(message: SessionMessageInfo): TranscriptMessage[] {
     },
   ]
 }
+
+/** How long a location's plugins may take to load before their RPCs answer (see `browserCall`). */
+const RPC_LOAD_WAIT_MS = 10_000
 
 async function call<T>(request: Promise<T>) {
   return request.catch((cause: unknown) => {

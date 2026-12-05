@@ -84,8 +84,8 @@ describe.skipIf(!run)("config on the OpenCode 2 adapter", () => {
     await status("saved", (value) => value === undefined)
   })
 
-  // The engine converts a server written the 1.x way (`mcp.<name>`) and loses `codemode` on the way,
-  // so an agent that denies `execute` never saw a server whose Code Mode the panel had turned off.
+  // The engine converts a server written the 1.x way (`mcp.<name>`), `codemode` included since 2.1;
+  // saving it from the panel moves it to `mcp.servers`, 2.x's own shape.
   test("turning Code Mode off reaches the engine, and moves a server written the 1.x way", async () => {
     const file = join(engine.project, "opencode.json")
     writeFileSync(
@@ -96,9 +96,11 @@ describe.skipIf(!run)("config on the OpenCode 2 adapter", () => {
       }),
     )
     await domains.reloadConfig({ directory: engine.project })
-    expect(await engineMcp(file)).toEqual({ legacy: { type: "local", command: mcpStdioCommand(), disabled: false } })
+    expect(await engineMcp(file)).toEqual({
+      legacy: { type: "local", command: mcpStdioCommand(), disabled: false, codemode: false },
+    })
     const saved = (await domains.mcp.config({ directory: engine.project })).data.legacy
-    expect(saved).toEqual({ type: "local", command: mcpStdioCommand(), enabled: true })
+    expect(saved).toEqual({ type: "local", command: mcpStdioCommand(), enabled: true, codemode: false })
 
     await domains.mcp.add({
       server: "legacy",

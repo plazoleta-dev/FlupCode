@@ -38,33 +38,50 @@ afterAll(async () => {
 describe.skipIf(!run)("session cost on OpenCode 2", () => {
   test("a parent's cost leaves out its subagent's, and its title call is in it", async () => {
     const parent = ((await call("POST", "/api/session", {})) as { data: SessionInfo }).data.id
+    // Since 2.1 a subagent runs in the background: the parent answers once it launched it, the child
+    // and that answer race for the next reply, and the child's result comes back to the parent as a
+    // message it answers again. Every text reply is alike, so which one takes which does not matter.
     model.push(
-      { type: "tool", name: "subagent", input: { agent: "general", description: "child work", prompt: "Do the child work" } },
-      { type: "text", text: "Child done" },
-      { type: "text", text: "Parent done" },
+      {
+        type: "tool",
+        name: "subagent",
+        input: { agent: "general", description: "child work", prompt: "Do the child work" },
+      },
+      { type: "text", text: "Done" },
+      { type: "text", text: "Done" },
+      { type: "text", text: "Done" },
     )
     await call("POST", `/api/session/${parent}/prompt`, { text: "Delegate it" })
+    // The parent's turn ends twice: once after launching the child, once after answering its result.
     await stream.until(
-      (event) => event.type === "session.execution.succeeded" && event.data.sessionID === parent,
+      (event) =>
+        event.type === "session.execution.succeeded" &&
+        event.data.sessionID === parent &&
+        stream.events.filter((seen) => seen.type === "session.step.ended" && seen.data.sessionID === parent).length >=
+          3,
     )
 
     const sessions = ((await call("GET", "/api/session")) as { data: SessionInfo[] }).data
     const child = sessions.find((session) => session.parentID === parent)
     expect(child).toBeDefined()
-    // The child made one call. The parent made two (the tool call, then its answer) and the engine
-    // titled it, which is a third call billed to the parent; the child got no title call.
+    // The child made one call. The parent made three (the tool call, its answer, its answer to the
+    // child's result) and the engine titled it, a fourth call billed to the parent; the child got no
+    // title call.
     const childCost = (await get(child!.id)).cost
     const parentCost = (await get(parent)).cost
     expect(childCost).toBeCloseTo(perCall, 10)
-    expect(parentCost).toBeCloseTo(3 * perCall, 10)
+    expect(parentCost).toBeCloseTo(4 * perCall, 10)
     // So the session with its subagents is the sum over the tree, with nothing counted twice.
-    expect(parentCost + childCost).toBeCloseTo(4 * perCall, 10)
+    expect(parentCost + childCost).toBeCloseTo(5 * perCall, 10)
     // A step's cost is reported on the step itself, in the session that made it.
     const steps = stream.events.filter(
       (event) => event.type === "session.step.ended" && [parent, child!.id].includes(event.data.sessionID as string),
     )
-    expect(steps.map((event) => [event.data.sessionID === parent ? "parent" : "child", event.data.cost]).sort()).toEqual([
+    expect(
+      steps.map((event) => [event.data.sessionID === parent ? "parent" : "child", event.data.cost]).sort(),
+    ).toEqual([
       ["child", perCall],
+      ["parent", perCall],
       ["parent", perCall],
       ["parent", perCall],
     ])

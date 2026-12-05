@@ -157,7 +157,7 @@ test("kinds the app has no view for are dropped, and a running compaction waits 
       time: { created: 5 },
       reason: "manual",
       summary: "S",
-      recent: "R",
+      metadata: { recent: "R" },
     },
     { id: "m6", type: "agent-switched", time: { created: 6 }, agent: "plan" },
     {
@@ -172,6 +172,7 @@ test("kinds the app has no view for are dropped, and a running compaction waits 
   ] as unknown as V2Message[]
   expect(toMessages(messages).map((message) => message.type)).toEqual(["user", "compaction", "agent-switched", "shell"])
   expect(toMessages(messages).at(-1)).toMatchObject({ callID: "sh_1", command: "ls", output: "a\n" })
+  expect(toMessages(messages)[1]).toMatchObject({ summary: "S", recent: "R" })
 })
 
 test("a user's inline file becomes a data URL, a linked one keeps its URI", () => {
@@ -372,9 +373,9 @@ test("a file's MCP servers read the same from either shape, the 2.x one winning 
   expect(toMcpConfigs(undefined)).toEqual({})
 })
 
-// The engine drops `codemode` from a server written the 1.x way, so the panel must not show it off.
-test("a server written the 1.x way reads under Code Mode whatever it says", () => {
+// Since 2.1 the engine keeps `codemode` on a server written the 1.x way, so the panel shows it as written.
+test("a server written the 1.x way keeps its Code Mode", () => {
   expect(toMcpConfigs({ docs: { type: "remote", url: "https://mcp.test", codemode: false } })).toEqual({
-    docs: { type: "remote", url: "https://mcp.test" },
+    docs: { type: "remote", url: "https://mcp.test", codemode: false },
   })
 })

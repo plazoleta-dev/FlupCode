@@ -68,8 +68,11 @@ export async function importV1Memories(input: {
   from: { url: string; authorization?: string }
   to: { url: string; authorization?: string }
   fetch?: typeof fetch
+  /** How long a location's memory plugin may take to load; see `rpc` below. */
+  pluginWaitMs?: number
 }) {
   const request = input.fetch ?? fetch
+  const pluginWaitMs = input.pluginWaitMs ?? 30_000
   const get = async (path: string) => {
     const response = await request(new URL(path, input.from.url), {
       headers: input.from.authorization ? { authorization: input.from.authorization } : {},
@@ -80,14 +83,23 @@ export async function importV1Memories(input: {
   const rpc = async (method: string, body: object, directory?: string) => {
     // The 2.x client's own encoding of a location in the query.
     const query = directory ? `?${new URLSearchParams({ "location[directory]": directory })}` : ""
-    const response = await request(new URL(`/api/rpc/flupcode.memory/${method}${query}`, input.to.url), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(input.to.authorization ? { authorization: input.to.authorization } : {}),
-      },
-      body: JSON.stringify({ input: body }),
-    })
+    const send = () =>
+      request(new URL(`/api/rpc/flupcode.memory/${method}${query}`, input.to.url), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(input.to.authorization ? { authorization: input.to.authorization } : {}),
+        },
+        body: JSON.stringify({ input: body }),
+      })
+    // Since 2.1 the engine loads a location's plugins after that location's first request, and until
+    // then answers their RPCs `rpc.unavailable`: a project the engine has not opened yet waits for it.
+    const deadline = Date.now() + pluginWaitMs
+    let response = await send()
+    while (!response.ok && Date.now() < deadline && (await unavailable(response))) {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      response = await send()
+    }
     if (!response.ok)
       throw new Error(
         `The 2.x engine's memory plugin answered ${response.status} to ${method}; is FlupCode's memory plugin installed?`,
@@ -148,6 +160,16 @@ export async function importV1Memories(input: {
     imported.push(memory.id)
   }
   return { found: seen.size, imported: imported.length }
+}
+
+/** Whether a failed 2.x RPC answer says its plugin is not loaded (yet) where it was asked. */
+async function unavailable(response: Response) {
+  if (response.status !== 400) return false
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => undefined)) as { type?: string } | undefined
+  return body?.type === "rpc.unavailable"
 }
 
 /** Where a released 1.x engine keeps its database. */

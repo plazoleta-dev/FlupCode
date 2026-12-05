@@ -106,6 +106,10 @@ describe.skipIf(!run)("the opencode.browser attach protocol on OpenCode 2", () =
           (event) => event.type === "rpc.experimental.browser.control" && event.data.connectionID === connectionID,
           10_000,
         )
+        // Since 2.1 `attach` appends an `allow` rule on `browser`, which the last-match-wins order puts
+        // over the session's own: the rule is set after attaching, replacing every earlier one, as
+        // FlupCode's `setBrowserRule` does (BU-05).
+        await setBrowserRule(sessionID, effect)
         return { sessionID, connectionID }
       }),
     )
@@ -148,6 +152,17 @@ async function session(permissions = [{ action: "*", resource: "*", effect: "all
   }
   await call("PATCH", `/api/session/${created.data.id}`, { permissions })
   return created.data.id
+}
+
+/** The session's rules on `browser` replaced by one, after the rest, the way FlupCode sets them. */
+async function setBrowserRule(sessionID: string, effect: string) {
+  const current = (await call("GET", `/api/session/${sessionID}`)) as {
+    data: { permissions?: Array<{ action: string; resource: string; effect: string }> }
+  }
+  const kept = (current.data.permissions ?? []).filter((rule) => rule.action !== "browser")
+  await call("PATCH", `/api/session/${sessionID}`, {
+    permissions: [...kept, { action: "browser", resource: "*", effect }],
+  })
 }
 
 /** The tool results the model was sent, newest request last. */

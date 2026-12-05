@@ -111,10 +111,12 @@ export function billingOf(catalog: UsageCatalog, providerID: string): Billing {
   return provider.configKey ? "metered" : "unknown"
 }
 
-function connectionBilling(integrationID: string, method: "key" | "oauth" | "env"): Billing {
+function connectionBilling(integrationID: string, method: "key" | "oauth" | "env" | "external"): Billing {
   const plan = SUBSCRIPTION_SIGN_IN[integrationID]
   if (plan === "any" || (plan === "oauth" && method === "oauth")) return "subscription"
-  return method === "oauth" ? "unknown" : "metered"
+  // A key is paid per use; an OAuth sign-in or a credential another tool holds (2.1's `external`) may
+  // be either.
+  return method === "key" || method === "env" ? "metered" : "unknown"
 }
 
 function priced<T extends UsageEvent>(event: T, catalog: UsageCatalog): T {

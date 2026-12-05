@@ -47,11 +47,13 @@ export function startModel() {
   }
 }
 
-/** 1.x and 2.x word their title prompt differently; either one names the request. */
+/** 1.x, 2.0 and 2.1 on word their title prompt differently; any one names the request. */
 function isTitleRequest(body: unknown) {
   const serialized = JSON.stringify(body)
   return (
-    serialized.includes("Generate a title for this conversation") || serialized.includes("You are a title generator")
+    serialized.includes("Generate a title for this conversation") ||
+    serialized.includes("You are a title generator") ||
+    serialized.includes("Reply with a title for it and nothing else")
   )
 }
 
