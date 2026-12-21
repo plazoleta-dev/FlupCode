@@ -166,6 +166,14 @@ code sessions; each tab has its own list, home and input.
 - They are sent through the engine's legacy prompt (the one that accepts a system prompt), and
   stream on that folder's event stream (`/event?directory=…`).
 
+### Choosing an agent in Cowork
+
+In **Chat**, select **Cowork**. Open the agent menu next to the permission mode, or choose
+**+ → Agent** on a phone. Pick **Cowork** for the built-in assistant or any visible primary
+agent from Code. You can switch during the conversation and keep the same project and history.
+The conversation remembers its agent when reopened. Changing it leaves Code's selection alone.
+Choose **Auto** to use the selected agent's configured permissions.
+
 ## Reasoning effort
 
 The effort menu next to the model lists the levels the model offers (Low, High, Max…). OpenCode's

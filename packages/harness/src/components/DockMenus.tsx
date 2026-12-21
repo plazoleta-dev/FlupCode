@@ -239,7 +239,7 @@ export const ModelMenu: Component<{
 }
 
 export const AgentMenu: Component<{
-  agents: AgentInfo[]
+  agents: Pick<AgentInfo, "id">[]
   value: string
   onChange: (id: string) => void
 }> = (props) => (

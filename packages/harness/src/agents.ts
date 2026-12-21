@@ -1,3 +1,4 @@
+import { COWORK_AGENT } from "./chat"
 import type { AgentInfo } from "./engine-types"
 
 /** The order the dock's agent picker shows before falling back to the engine's order. */
@@ -11,4 +12,10 @@ export function primaryAgents(agents: AgentInfo[]) {
 function rankAgent(agent: AgentInfo) {
   const index = PRIMARY_AGENT_ORDER.indexOf(agent.id)
   return index === -1 ? PRIMARY_AGENT_ORDER.length : index
+}
+
+/** Offer the reserved agent only in Cowork, including when the engine omits hidden agents. */
+export function dockAgents(agents: AgentInfo[], cowork: boolean): Pick<AgentInfo, "id" | "description">[] {
+  const visible = primaryAgents(agents).filter((entry) => entry.id !== COWORK_AGENT)
+  return cowork ? [{ id: COWORK_AGENT }, ...visible] : visible
 }

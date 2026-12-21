@@ -9,7 +9,7 @@ import { chipRefs, type ContextChip } from "../context-chip"
 import { ContextChips } from "./ContextChips"
 import { effortLabel } from "../effort"
 import { PERMISSION_MODES, permissionMode } from "../permission-modes"
-import { primaryAgents } from "../agents"
+import { dockAgents, primaryAgents } from "../agents"
 import type { AppView, ChatClass } from "../chat"
 import { dictationAvailable } from "../dictation"
 import { isCowork, isPlainChat, useDictation } from "../composer-core"
@@ -152,6 +152,7 @@ export const MobileComposer: Component<MobileComposerProps> = (props) => {
   // hides it. See ADR-0013.
   const chat = () => isPlainChat(props.mode, props.chatClass)
   const cowork = () => isCowork(props.chatClass)
+  const choices = () => dockAgents(props.agents, cowork())
   // With a conversation open, only the other class starts something new, so only it says "New".
   const chatLabel = () => (props.sessionOpen && cowork() ? t("New chat") : t("Chat"))
   const coworkLabel = () => (props.sessionOpen && !cowork() ? t("New cowork") : t("Cowork"))
@@ -475,7 +476,7 @@ export const MobileComposer: Component<MobileComposerProps> = (props) => {
               onClick={() => setSheet("mode")}
             />
           </Show>
-          <Show when={!chat() && !cowork() && primaryAgents(props.agents).length > 0}>
+          <Show when={!chat() && choices().length > 0}>
             <Row
               icon="shield"
               label={t("Agent")}
@@ -537,7 +538,7 @@ export const MobileComposer: Component<MobileComposerProps> = (props) => {
 
       <Show when={sheet() === "agent"}>
         <BottomSheet title={t("Agent")} onClose={close} onBack={() => setSheet("context")}>
-          <For each={primaryAgents(props.agents)}>
+          <For each={choices()}>
             {(entry) => (
               <Option
                 label={entry.id}

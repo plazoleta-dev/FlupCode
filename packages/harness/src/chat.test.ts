@@ -25,6 +25,8 @@ describe("isCoworkSession", () => {
     expect(isCoworkSession({ agent: "cowork" })).toBe(true)
     expect(isCoworkSession({ agent: "build" })).toBe(false)
     expect(isCoworkSession({})).toBe(false)
+    expect(sessionChatClass({ agent: "cowork-fast", cowork: true }, undefined)).toBe("cowork")
+    expect(sessionChatClass({ agent: "cowork-fast" }, undefined)).toBeUndefined()
   })
 })
 

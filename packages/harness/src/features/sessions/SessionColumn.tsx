@@ -262,7 +262,7 @@ export function SessionColumn() {
           )}
           packs={app.composer.packs()}
           onSavePack={(refs) => app.composer.setPackRefs(refs)}
-          agent={app.composer.agent()}
+          agent={app.composer.dockAgent()}
           permissionMode={app.composer.permissionModeId()}
           delivery={app.composer.delivery()}
           onDeliveryChange={app.composer.changeDelivery}

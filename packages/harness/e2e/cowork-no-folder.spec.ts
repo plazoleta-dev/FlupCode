@@ -13,7 +13,9 @@ const session = {
 }
 
 /** Opens the chat home with nothing selected: the screen a reader starts Cowork from. */
-async function openChat(page: Page) {
+async function openChat(page: Page, legacy = false) {
+  const existing = { ...session, agent: "cowork", metadata: { origin: "test" } }
+  if (legacy) await page.addInitScript(() => window.localStorage.setItem("flupcode.selectedSession", JSON.stringify("ses_chat")))
   const created: Array<Record<string, unknown>> = []
   await page.addInitScript(() => {
     window.localStorage.setItem("flupcode.onboarded", JSON.stringify(true))
@@ -31,8 +33,30 @@ async function openChat(page: Page) {
       created.push(JSON.parse(request.postData() ?? "{}"))
       return route.fulfill({ json: { data: session } })
     }
+    if (url.pathname === "/api/agent")
+      return route.fulfill({
+        json: {
+          location: session.location,
+          data: ["build", "cowork-fast", "cowork", "internal"].map((id) => ({
+            id,
+            mode: id === "internal" ? "subagent" : "primary",
+            hidden: id === "cowork",
+            request: { headers: {}, body: {} },
+            permissions: [],
+          })),
+        },
+      })
+    if (url.pathname === "/api/session/ses_chat/agent") {
+      existing.agent = request.postDataJSON().agent
+      return route.fulfill({ status: 204 })
+    }
+    if (url.pathname === "/api/session/ses_chat") {
+      if (request.method() === "GET") return route.fulfill({ json: { data: existing } })
+      Object.assign(existing, request.postDataJSON())
+      return route.fulfill({ status: 204 })
+    }
     if (url.pathname === "/api/info") return route.fulfill({ json: { version: "e2e" } })
-    if (url.pathname === "/api/session") return route.fulfill({ json: { data: [], cursor: {} } })
+    if (url.pathname === "/api/session") return route.fulfill({ json: { data: legacy ? [existing] : [], cursor: {} } })
     if (url.pathname === "/api/session/active") return route.fulfill({ json: { data: {} } })
     if (/\/message$/.test(url.pathname)) return route.fulfill({ json: { data: [], cursor: {} } })
     if (url.pathname === "/api/command") return route.fulfill({ json: { data: [] } })
@@ -64,4 +88,32 @@ test("Cowork sends from the chat home with no folder, and says so when a send ca
   expect(created[0]).toMatchObject({ agent: "cowork" })
   // And whatever fails later is said where the reader tried it, not on another screen.
   await expect(page.locator(".fc-error")).toHaveCount(0)
+})
+
+test("Cowork offers primary agents and keeps its mode with a custom agent", async ({ page }) => {
+  const created = await openChat(page)
+  const picker = page.locator(".fc-dock-text").filter({ hasText: /^cowork$/i }).first()
+  await picker.click()
+  await expect(page.getByText("Internal", { exact: true })).toHaveCount(0)
+  await page.getByText("Cowork-fast", { exact: true }).click()
+  const input = page.locator(".fc-composer textarea").first()
+  await input.fill("Hola")
+  await input.press("Enter")
+  await expect.poll(() => created[0]).toMatchObject({ agent: "cowork-fast", metadata: { flupcodeCowork: true } })
+})
+
+test("an existing Cowork conversation keeps its chosen agent across reloads", async ({ page }) => {
+  await openChat(page, true)
+  const picker = page.locator(".fc-dock-text").filter({ hasText: /^cowork$/i }).first()
+  await picker.click()
+  const update = page.waitForRequest((req) => req.method() === "PATCH" && req.url().endsWith("/ses_chat"))
+  await page.getByText("Cowork-fast", { exact: true }).click()
+  expect((await update).postDataJSON().metadata).toEqual({ origin: "test", flupcodeCowork: true })
+  const custom = page.locator(".fc-dock-text").filter({ hasText: /^cowork-fast$/i }).first()
+  await expect(custom).toBeVisible()
+  await page.reload()
+  await expect(custom).toBeVisible()
+  await custom.click()
+  await page.getByText("Cowork", { exact: true }).last().click()
+  await expect(picker).toBeVisible()
 })

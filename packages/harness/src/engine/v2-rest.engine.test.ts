@@ -48,6 +48,20 @@ test("the OpenCode 2 adapter is a whole EngineClient", () => {
 })
 
 describe.skipIf(!run)("the rest of the OpenCode 2 adapter", () => {
+  test("Cowork survives agent switches on new and legacy sessions", async () => {
+    const location = { directory: engine.project }
+    const created = await domains.session.create({ location, agent: "build", cowork: true })
+    expect(created.cowork).toBe(true)
+    const legacy = await domains.session.create({ location, agent: "build" })
+    expect(legacy.cowork).toBeUndefined()
+    await domains.session.switchAgent({ sessionID: legacy.id, agent: "plan", markCowork: true })
+    await domains.session.switchAgent({ sessionID: created.id, agent: "plan" })
+    const sessions = (await domains.session.list()).data
+    for (const id of [legacy.id, created.id]) {
+      expect(sessions.find((session) => session.id === id)).toMatchObject({ agent: "plan", cowork: true })
+    }
+  })
+
   test("health names the engine's version, and paths its folder", async () => {
     expect(await domains.health.get()).toEqual({ healthy: true, version: engine.detected.version })
     expect((await domains.paths()).directory).toBe(engine.project)

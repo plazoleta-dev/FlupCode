@@ -914,6 +914,7 @@ export type AgentV2Info = {
 }
 
 export type SessionV2Info = {
+  cowork?: boolean
   id: string
   parentID?: string
   projectID: string
