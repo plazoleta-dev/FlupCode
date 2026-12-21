@@ -18,7 +18,7 @@ import { stepHistory } from "../prompt-history"
 import { dictationAvailable } from "../dictation"
 import { isCowork, isPlainChat, useDictation } from "../composer-core"
 import { MobileComposer } from "./MobileComposer"
-import { primaryAgents } from "../agents"
+import { dockAgents, primaryAgents } from "../agents"
 import type { AppView, ChatClass } from "../chat"
 import type { Delivery } from "../pending-prompts"
 
@@ -195,11 +195,11 @@ const DesktopComposer: Component<ComposerProps> = (props) => {
   }
 
   // A plain chat is the minimal input. Cowork is in the Chat tab too, but it earns Code's chrome:
-  // commands, mentions, folder, permission and delivery menus, and the context meter. The class is
-  // what decides: a cowork session in a split pane is out of the Chat tab and still hides the agent.
+  // commands, mentions, folder, permission and delivery menus, and the context meter. The session class also applies in split panes.
   const tabChat = () => props.mode === "chat"
   const chat = () => isPlainChat(props.mode, props.chatClass)
   const cowork = () => isCowork(props.chatClass)
+  const choices = () => dockAgents(props.agents, cowork())
   // With a conversation open, only the other class starts something new, so only it says "New".
   const chatLabel = () => (props.sessionOpen && cowork() ? t("New chat") : t("Chat"))
   const coworkLabel = () => (props.sessionOpen && !cowork() ? t("New cowork") : t("Cowork"))
@@ -603,8 +603,8 @@ const DesktopComposer: Component<ComposerProps> = (props) => {
               <span class="fc-chip fc-chip-active">{t("Shell")}</span>
             </Show>
             <Show when={!chat()}>
-              <Show when={!cowork() && primaryAgents(props.agents).length > 1}>
-                <AgentMenu agents={primaryAgents(props.agents)} value={props.agent} onChange={props.onAgentChange} />
+              <Show when={choices().length > 1}>
+                <AgentMenu agents={choices()} value={props.agent} onChange={props.onAgentChange} />
               </Show>
               <ModeMenu value={props.permissionMode} onChange={props.onPermissionModeChange} />
               {/* Always here, not only mid-turn: it is a standing preference, and a control that

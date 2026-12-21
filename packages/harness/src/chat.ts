@@ -6,7 +6,7 @@
  * the web ones, prompted through the legacy endpoint because only it accepts a system prompt.
  *
  * Cowork is the other class of conversation: a chat that runs in the selected project folder with
- * the same permission modes as Code, marked by the reserved `cowork` agent. See ADR-0013.
+ * the same permission modes as Code, marked by session metadata or the original `cowork` agent. See ADR-0013.
  */
 
 export type AppView = "code" | "chat"
@@ -38,6 +38,13 @@ export const COWORK_SYSTEM = [
   "Answer in the user's language, conversationally, with clear formatting.",
 ].join("\n")
 
+// A chosen agent supplies its own capabilities. The default prompt assumes full project access.
+export function coworkSystem(agent: string) {
+  return agent === COWORK_AGENT
+    ? COWORK_SYSTEM
+    : "You are in cowork mode. Follow your selected agent’s instructions and permissions. Answer in the user’s language."
+}
+
 /**
  * The session instructions FlupCode keeps on the engine: the mode's system prompt (Chat or Cowork)
  * and the project's notes (H-37). The engine puts them in the system prompt and appends any change
@@ -50,14 +57,14 @@ export function isChatSession(session: { location?: { directory?: string } }, ch
   return !!chatsDirectory && session.location?.directory === chatsDirectory
 }
 
-/** A Cowork session is a project session running the reserved agent. */
-export function isCoworkSession(session: { agent?: string }) {
-  return session.agent === COWORK_AGENT
+/** Existing conversations predate the metadata marker. */
+export function isCoworkSession(session: { agent?: string; cowork?: boolean }) {
+  return session.cowork === true || session.agent === COWORK_AGENT
 }
 
 /** Which conversation class a session belongs to, or undefined for a code session. */
 export function sessionChatClass(
-  session: { agent?: string; location?: { directory?: string } },
+  session: { agent?: string; cowork?: boolean; location?: { directory?: string } },
   chatsDirectory: string | undefined,
 ): ChatClass | undefined {
   if (isCoworkSession(session)) return "cowork"

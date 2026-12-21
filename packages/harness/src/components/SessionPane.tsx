@@ -15,7 +15,7 @@ import type {
 } from "../engine-types"
 import type { Attachment, ProjectItem } from "../types"
 import { createClient } from "../client"
-import { CHAT_SYSTEM, COWORK_AGENT, COWORK_SYSTEM, INSTRUCTION_SYSTEM, type ChatClass } from "../chat"
+import { CHAT_SYSTEM, COWORK_AGENT, coworkSystem, INSTRUCTION_SYSTEM, type ChatClass } from "../chat"
 import { messageID } from "../ids"
 import { pendingPrompts, type Delivery } from "../pending-prompts"
 import { sendPrompt } from "../features/composer/send"
@@ -283,7 +283,7 @@ export const SessionPane: Component<SessionPaneProps> = (props) => {
           instructions: { [INSTRUCTION_SYSTEM]: CHAT_SYSTEM },
         })
       } else {
-        // Cowork is Code with the conversational prompt and the reserved agent that marks it.
+        // Each pane sends with its own session's agent.
         const cowork = props.chat === "cowork"
         await sendPrompt(client(), {
           id,
@@ -293,8 +293,8 @@ export const SessionPane: Component<SessionPaneProps> = (props) => {
           body,
           files,
           model: validModel(),
-          agent: cowork ? COWORK_AGENT : props.session.agent,
-          instructions: { [INSTRUCTION_SYSTEM]: cowork ? COWORK_SYSTEM : undefined },
+          agent: props.session.agent ?? (cowork ? COWORK_AGENT : undefined),
+          instructions: { [INSTRUCTION_SYSTEM]: cowork ? coworkSystem(props.session.agent ?? COWORK_AGENT) : undefined },
           permission: permissionMode(props.permissionModeId).rules,
           permissionDirectory: props.session.location?.directory,
           delivery: mode,
@@ -462,7 +462,7 @@ export const SessionPane: Component<SessionPaneProps> = (props) => {
         projects={props.projects}
         targetDirectory={props.session.location?.directory}
         agents={props.agents}
-        agent={props.agent}
+        agent={props.session.agent ?? (props.chat === "cowork" ? COWORK_AGENT : props.agent)}
         permissionMode={props.permissionModeId}
         delivery={props.delivery}
         onDeliveryChange={props.onDeliveryChange}

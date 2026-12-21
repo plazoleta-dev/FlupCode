@@ -15,7 +15,7 @@ import {
 import { recordPrompt } from "../../prompt-history"
 import { modelSwitchWarningOn, needsModelSwitchWarning } from "../../model-switch"
 import { hasModel, replacementModel } from "../../model-catalog"
-import { CHAT_PERMISSION, CHAT_SYSTEM, COWORK_AGENT, COWORK_SYSTEM } from "../../chat"
+import { CHAT_PERMISSION, CHAT_SYSTEM, COWORK_AGENT, coworkSystem } from "../../chat"
 import { messageID } from "../../ids"
 import type { Delivery } from "../../pending-prompts"
 import { sendPrompt } from "./send"
@@ -529,16 +529,34 @@ export function createComposer(app: AppStores) {
       .catch((cause) => toast(cause instanceof Error ? cause.message : String(cause), "error"))
   }
 
-  const changeAgent = (value: string) => {
+  const [draftCoworkAgent, setDraftCoworkAgent] = createSignal<string>(COWORK_AGENT)
+  const coworkAgent = () =>
+    app.sessions.selected() ? app.sessions.selectedSession()?.agent ?? COWORK_AGENT : draftCoworkAgent()
+  const dockAgent = () => (app.sessions.composerChatClass() === "cowork" ? coworkAgent() : agent())
+
+  const changeCoworkAgent = (value: string, session = app.sessions.selectedSession()) => {
+    if (!session) {
+      setDraftCoworkAgent(value)
+      return
+    }
+    void app.sessions.run(async (current) => {
+      await current.session.switchAgent({ sessionID: session.id, agent: value, markCowork: !session.cowork })
+      return undefined
+    })
+  }
+
+  const changeCodeAgent = (value: string, sessionID = app.sessions.selected()) => {
     setAgent(value)
     writeStorage(STORAGE_KEYS.agent, value)
-    const sessionID = app.sessions.selected()
     if (!sessionID) return
     void app.sessions.run(async (current) => {
       await current.session.switchAgent({ sessionID, agent: value })
       return undefined
     })
   }
+
+  const changeAgent = (value: string) =>
+    app.sessions.composerChatClass() === "cowork" ? changeCoworkAgent(value) : changeCodeAgent(value)
 
   const applyPermissionMode = async (sessionID: string, directory?: string) => {
     await app.connection.client().session.setPermission({
@@ -657,7 +675,7 @@ export function createComposer(app: AppStores) {
     text: string,
     files: Attachment[],
     keepDraft = false,
-    options?: { agent?: string; system?: string },
+    cowork?: { agent: string; system: string },
   ) => {
     // Delivery only means something when a turn is already running; an idle session starts one.
     const mode = app.sessions.generating() ? delivery() : undefined
@@ -665,7 +683,7 @@ export function createComposer(app: AppStores) {
     // running execution at its next boundary with nothing to stop first.
     const id = messageID()
     // Cowork overrides the app's agent and adds its system prompt; Code sends neither.
-    const promptAgent = options?.agent ?? agent()
+    const promptAgent = cowork?.agent ?? agent()
     const pointed = chips()
     void app.sessions.run(async (current) => {
       const location = app.sessions.targetDirectory()
@@ -678,6 +696,7 @@ export function createComposer(app: AppStores) {
         (
           await current.session.create({
             agent: promptAgent,
+            ...(cowork ? { cowork: true } : {}),
             ...(model ? { model } : {}),
             ...(location ? { location: { directory: location } } : {}),
           })
@@ -700,7 +719,7 @@ export function createComposer(app: AppStores) {
         files: [...files, ...resolved.files],
         model,
         agent: promptAgent,
-        instructions: app.workspace.instructionsFor(options?.system),
+        instructions: app.workspace.instructionsFor(cowork?.system),
         permission: permissionMode(permissionModeId()).rules,
         permissionDirectory: listedDirectory,
         delivery: mode,
@@ -724,12 +743,12 @@ export function createComposer(app: AppStores) {
   }
 
   /**
-   * Sends in Cowork: the same path as Code, with the conversational prompt and the reserved agent
-   * that keeps the session a chat-class session (ADR-0013). A folder is offered, not required: most
+   * Cowork uses the same path as Code, with a separate agent and conversation marker.
+   * A folder is offered, not required: most
    * turns are read, search or a command, and the agent asks for one when it actually needs to write.
    */
   const sendCowork = (text: string, files: Attachment[], keepDraft = false) =>
-    submitPrompt(text, files, keepDraft, { agent: COWORK_AGENT, system: COWORK_SYSTEM })
+    submitPrompt(text, files, keepDraft, { agent: coworkAgent(), system: coworkSystem(coworkAgent()) })
 
   /** Sends through the path the open view uses: a chat, a Cowork conversation, or Code. */
   const sendText = (text: string, files: Attachment[], keepDraft = false) => {
@@ -892,6 +911,9 @@ export function createComposer(app: AppStores) {
     agent,
     applyModel,
     attachments,
+    dockAgent,
+    changeCoworkAgent,
+    changeCodeAgent,
     changeAgent,
     changeDelivery,
     changeModel,

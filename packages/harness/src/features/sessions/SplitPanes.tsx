@@ -45,7 +45,11 @@ export default function SplitPanes() {
                 onFocus={() => app.sessions.selectSession(session().id)}
                 onClose={() => app.sessions.closeSplitPane(session().id)}
                 onOpenModelPicker={() => app.router.setModelPickerOpen(true)}
-                onAgentChange={app.composer.changeAgent}
+                onAgentChange={(value) =>
+                  app.sessions.chatClass(session()) === "cowork"
+                    ? app.composer.changeCoworkAgent(value, session())
+                    : app.composer.changeCodeAgent(value, session().id)
+                }
                 onPermissionModeChange={app.composer.changePermissionMode}
                 harnessUrl={app.runs.routinesServerAvailable() ? app.connection.harnessServerUrl() : undefined}
                 adaptive={

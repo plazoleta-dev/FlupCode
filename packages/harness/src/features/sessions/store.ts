@@ -321,10 +321,10 @@ export function createSessions(app: AppStores) {
   // Each tab keeps its own open session, keyed by the session's kind, so leaving a tab and coming
   // back lands on the session that was active instead of that tab's home.
   const [openSessions, setOpenSessions] = createSignal<Partial<Record<AppView, string>>>({})
-  type ClassifiedSession = { agent?: string; location?: { directory?: string } }
+  type ClassifiedSession = { cowork?: boolean; agent?: string; location?: { directory?: string } }
   // A chat-class session is one of the two conversations in the chat tab: a plain chat, which lives
-  // in the engine's state folder, or a Cowork chat, which runs in the project under its reserved
-  // agent. Everything else is a code session. See chat.ts and ADR-0013.
+  // in the engine's state folder, or a Cowork chat, which runs in the project.
+  // Everything else is a code session. See chat.ts and ADR-0013.
   const chatClass = (session: ClassifiedSession | undefined): ChatClass | undefined =>
     session ? sessionChatClass(session, app.connection.chatsDirectory()) : undefined
   const isPlainChat = (session: ClassifiedSession | undefined) => chatClass(session) === "chat"

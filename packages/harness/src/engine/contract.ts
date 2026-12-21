@@ -178,6 +178,7 @@ export type EngineClient = {
             directory?: string | undefined;
         } | undefined) => Promise<SessionsResponse>;
         create: (input?: {
+            cowork?: boolean;
             model?: {
                 id: string;
                 providerID: string;
@@ -285,6 +286,7 @@ export type EngineClient = {
             };
         }) => Promise<void>;
         switchAgent: (input: {
+            markCowork?: boolean;
             sessionID: string;
             agent: string;
         }) => Promise<void>;

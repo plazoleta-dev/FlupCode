@@ -36,6 +36,7 @@ export function toSession(session: V2Session): SessionInfo {
   const parentID = session.parentID ?? session.metadata?.parentID
   return {
     id: session.id,
+    ...(session.metadata?.flupcodeCowork === true ? { cowork: true } : {}),
     ...(typeof parentID === "string" && parentID ? { parentID } : {}),
     projectID: session.projectID,
     ...(session.agent ? { agent: session.agent } : {}),

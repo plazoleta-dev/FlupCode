@@ -81,6 +81,7 @@ export function createV2Domains(
       toSession(
         await call(
           client.session.create({
+            ...(input?.cowork ? { metadata: { flupcodeCowork: true } } : {}),
             ...(input?.model ? { model: input.model } : {}),
             ...(input?.location ? { location: input.location } : {}),
             // The 1.x adapter names `plan` when nothing else is given; the same default here.
@@ -181,7 +182,15 @@ export function createV2Domains(
       await call(client.session.interrupt({ sessionID: input.sessionID }))
     },
     switchModel: (input) => call(client.session.switchModel({ sessionID: input.sessionID, model: input.model })),
-    switchAgent: (input) => call(client.session.switchAgent({ sessionID: input.sessionID, agent: input.agent })),
+    switchAgent: async (input) => {
+      const sessionID = input.sessionID
+      // Older conversations only have the reserved agent. Mark them before switching away.
+      if (input.markCowork) {
+        const session = await call(client.session.get({ sessionID }))
+        await call(client.session.update({ sessionID, metadata: { ...session.metadata, flupcodeCowork: true } }))
+      }
+      await call(client.session.switchAgent({ sessionID, agent: input.agent }))
+    },
     setPermission: async (input) => {
       // The `browser` rule is harness-server's (BU-05): it allows the engine's browser tools while it
       // has a browser attached to the session, and denies them otherwise. A mode's rules are written
