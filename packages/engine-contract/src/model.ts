@@ -9,6 +9,8 @@
 export type Reply =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; input: unknown }
+  /** An answer the provider cut at its output limit: all reasoning, ended on `length`. */
+  | { type: "cut" }
   /** Starts a reply and never finishes it, for a turn a test interrupts. */
   | { type: "hang" }
   /** Refuses the request the way a provider does, e.g. a 401 for a bad key. */
@@ -32,6 +34,7 @@ export function startModel() {
           { error: { message: reply.message, type: "invalid_request_error", code: reply.status } },
           { status: reply.status },
         )
+      if (reply.type === "cut") return stream([...cut()])
       return stream(reply.type === "text" ? [...text(reply.text)] : [...tool(reply.name, reply.input)])
     },
   })
@@ -61,6 +64,12 @@ function* text(value: string) {
   yield chunk({ role: "assistant" })
   yield chunk({ content: value })
   yield chunk({}, "stop")
+}
+
+function* cut() {
+  yield chunk({ role: "assistant" })
+  yield chunk({ reasoning_content: "Thinking it over" })
+  yield chunk({}, "length")
 }
 
 function* tool(name: string, input: unknown) {

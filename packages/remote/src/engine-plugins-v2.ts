@@ -3591,6 +3591,64 @@ export default {
 `,
 }
 
+/**
+ * output-limit: keeps a run going when the engine gives up on answers cut at the output limit.
+ *
+ * The engine nudges a model twice when its answer ends on `length`, and fails the run on the third cut
+ * in a row (`output-limit`). A local reasoning model reaches that often: with a small output limit it
+ * can spend a whole answer thinking, and the reader has to write something for it to carry on. This
+ * does what the reader does, a bounded number of times: a synthetic message, which starts the session
+ * again without putting words in the reader's mouth. It does not reset the engine's count, so each
+ * one buys the model a single answer.
+ */
+export const OUTPUT_LIMIT_PLUGIN_V2 = {
+  file: "flupcode-output-limit.js",
+  source: `// Installed by FlupCode for OpenCode 2. Continues a run the engine failed because the model's answers
+// kept being cut at the output token limit, a few times in a row at most. Regenerated when FlupCode
+// starts the engine; edits here are overwritten.
+
+// Continuations in a row before the failure is left to stand. A step that ends on its own, or a
+// prompt from the reader, starts the count again.
+const MOST = 3
+
+const NUDGE =
+  "Your last answers were cut off at the output token limit before you could finish. Continue the task from where it stopped, without recapping. Keep your reasoning short and take one small step at a time: a single tool call, or a short part of the answer."
+
+export default {
+  id: "flupcode-output-limit",
+  setup: async (ctx) => {
+    const directoryOf = ctx.location && ctx.location.directory
+    const continued = new Map()
+    const resume = async (sessionID) => {
+      const count = continued.get(sessionID) || 0
+      if (count >= MOST) return
+      const session = await ctx.session.get({ sessionID })
+      // A subagent's failure is its parent's to deal with.
+      if (!session || session.parentID) return
+      // The failure carries no location, so every open location's copy of this plugin sees it: only
+      // the one the session lives in answers, or the session would be nudged once per location.
+      if (!session.location || session.location.directory !== directoryOf) return
+      continued.set(sessionID, count + 1)
+      await ctx.session.synthetic({ sessionID, text: NUDGE })
+    }
+    const controller = new AbortController()
+    void (async () => {
+      for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
+        const data = event.data || {}
+        if (typeof data.sessionID !== "string") continue
+        if (event.type === "session.step.ended" && data.finish !== "length") continued.delete(data.sessionID)
+        if (event.type === "session.inbox.enqueued" && data.item && data.item.type === "user")
+          continued.delete(data.sessionID)
+        if (event.type !== "session.execution.failed" || !data.error || data.error.type !== "output-limit") continue
+        await resume(data.sessionID).catch(() => {})
+      }
+    })().catch(() => {})
+    return () => controller.abort()
+  },
+}
+`,
+}
+
 export const PLUGINS_V2 = [
   REASONING_VARIANTS_PLUGIN_V2,
   TOOL_USES_PLUGIN_V2,
@@ -3611,4 +3669,5 @@ export const PLUGINS_V2 = [
   BROWSER_MCP_PLUGIN_V2,
   SESSION_TASKS_PLUGIN_V2,
   QUOTA_PLUGIN_V2,
+  OUTPUT_LIMIT_PLUGIN_V2,
 ]
