@@ -3623,3 +3623,92 @@ describe("quota (UL-07)", () => {
     expect(JSON.stringify(answer)).not.toContain("sk-or")
   })
 })
+
+describe("OpenCode 2 output-limit", () => {
+  const cut = (sessionID: string) => ({
+    type: "session.execution.failed",
+    data: {
+      sessionID,
+      error: { type: "output-limit", message: "Response still truncated after two output token limit continuations" },
+    },
+  })
+  const step = (sessionID: string, finish: string) => ({ type: "session.step.ended", data: { sessionID, finish } })
+
+  /** The plugin set up over a stream of events, with the sessions the engine would know about. */
+  async function outputLimit(events: unknown[], sessions: Record<string, { directory: string; parentID?: string }>) {
+    const recorded = context("/work/demo", events)
+    const nudged: Array<{ sessionID: string; text: string }> = []
+    await (
+      await plugin("flupcode-output-limit.js")
+    ).setup({
+      ...recorded.ctx,
+      session: {
+        ...recorded.ctx.session,
+        get: async (input: { sessionID: string }) => {
+          const session = sessions[input.sessionID]
+          if (!session) throw new Error("Session not found.")
+          return {
+            id: input.sessionID,
+            location: { directory: session.directory },
+            ...(session.parentID ? { parentID: session.parentID } : {}),
+          }
+        },
+        synthetic: async (input: { sessionID: string; text: string }) => void nudged.push(input),
+      },
+    })
+    await settle()
+    return nudged
+  }
+
+  test("a run the engine failed on the output limit is continued with a synthetic message", async () => {
+    const nudged = await outputLimit([cut("ses_1")], { ses_1: { directory: "/work/demo" } })
+    expect(nudged).toEqual([{ sessionID: "ses_1", text: expect.stringContaining("output token limit") }])
+  })
+
+  test("it gives up after three continuations in a row", async () => {
+    const nudged = await outputLimit(
+      Array.from({ length: 5 }, () => cut("ses_1")),
+      { ses_1: { directory: "/work/demo" } },
+    )
+    expect(nudged).toHaveLength(3)
+  })
+
+  test("a step that ends on its own, or a prompt from the reader, starts the count again", async () => {
+    const three = Array.from({ length: 3 }, () => cut("ses_1"))
+    const nudged = await outputLimit(
+      [
+        ...three,
+        cut("ses_1"),
+        // A cut step is no progress; one that ends in a tool call is.
+        step("ses_1", "length"),
+        cut("ses_1"),
+        step("ses_1", "tool-calls"),
+        ...three,
+        cut("ses_1"),
+        { type: "session.inbox.enqueued", data: { sessionID: "ses_1", item: { type: "synthetic" } } },
+        cut("ses_1"),
+        { type: "session.inbox.enqueued", data: { sessionID: "ses_1", item: { type: "user" } } },
+        cut("ses_1"),
+      ],
+      { ses_1: { directory: "/work/demo" } },
+    )
+    expect(nudged).toHaveLength(7)
+  })
+
+  test("other failures, subagents and other locations' sessions are left alone", async () => {
+    const nudged = await outputLimit(
+      [
+        { type: "session.execution.failed", data: { sessionID: "ses_1", error: { type: "provider", message: "401" } } },
+        cut("ses_child"),
+        cut("ses_elsewhere"),
+        cut("ses_gone"),
+      ],
+      {
+        ses_1: { directory: "/work/demo" },
+        ses_child: { directory: "/work/demo", parentID: "ses_1" },
+        ses_elsewhere: { directory: "/work/other" },
+      },
+    )
+    expect(nudged).toEqual([])
+  })
+})

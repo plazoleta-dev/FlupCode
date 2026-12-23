@@ -24,6 +24,7 @@ let installed: string[] = []
 let sessionID = ""
 let planSession = ""
 let failSession = ""
+let cutSession = ""
 let events: EngineEvent[] = []
 
 beforeAll(async () => {
@@ -121,6 +122,15 @@ beforeAll(async () => {
   await call("POST", `/api/session/${failSession}/prompt`, { text: "fail" })
   await stream.until(
     (event) => event.type === "session.execution.failed" && event.data.sessionID === failSession,
+    60_000,
+  )
+  // A model whose answers keep ending at the output limit: the engine fails the run on the third in a
+  // row, and once more on the fourth, before the model gets an answer out.
+  cutSession = ((await call("POST", "/api/session", {})) as { data: { id: string } }).data.id
+  model.push({ type: "cut" }, { type: "cut" }, { type: "cut" }, { type: "cut" }, { type: "text", text: "Carried on" })
+  await call("POST", `/api/session/${cutSession}/prompt`, { text: "think hard" })
+  await stream.until(
+    (event) => event.type === "session.execution.succeeded" && event.data.sessionID === cutSession,
     60_000,
   )
   events = stream.events
@@ -327,6 +337,27 @@ const evidence: Record<string, () => Promise<void> | void> = {
   },
   "flupcode-cache-selection.js": () => {
     expect(harness.hits("GET /harness/adaptive/selection").length).toBeGreaterThan(0)
+  },
+  "flupcode-output-limit.js": async () => {
+    // Without the plugin the run ends at the engine's first `output-limit` failure. With it, each
+    // failure is answered with a synthetic message, and the run ends with the model's answer.
+    const ends = events.flatMap((event) =>
+      event.data.sessionID === cutSession && /^session\.execution\.(failed|succeeded)$/.test(event.type)
+        ? [(event.data.error as { type?: string } | undefined)?.type ?? "succeeded"]
+        : [],
+    )
+    expect(ends).toEqual(["output-limit", "output-limit", "succeeded"])
+    const transcript = (
+      (await call("GET", `/api/session/${cutSession}/message`)) as {
+        data: Array<{ type: string; text?: string; content?: Array<{ type: string; text?: string }> }>
+      }
+    ).data.reverse()
+    expect(
+      transcript.filter((message) => message.type === "synthetic" && message.text?.includes("Continue the task")),
+    ).toHaveLength(2)
+    expect(transcript.findLast((message) => message.type === "assistant")?.content).toContainEqual(
+      expect.objectContaining({ type: "text", text: "Carried on" }),
+    )
   },
   "flupcode-tool-trim.js": () => {
     expect(harness.hits("POST /harness/adaptive/tool-trim")).toContainEqual(
