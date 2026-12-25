@@ -68,7 +68,7 @@ async function openSession(page: Page, messages: unknown[] = history, live?: { e
     if (url.pathname === "/api/session") return route.fulfill({ json: { data: [session], cursor: {} } })
     if (url.pathname === "/api/session/active")
       return route.fulfill({ json: { data: live ? { ses_compact: { type: "running" } } : {} } })
-    // A 200k window whose answers can run to 8k: the engine folds the session at 192k.
+    // A 200k window: the engine folds the session at 170k, 15% short of it.
     if (url.pathname === "/api/model")
       return route.fulfill({
         json: {
@@ -190,18 +190,18 @@ test("a step after the compaction measures the session again", async ({ page }) 
   await expect(value).not.toContainText("~")
 })
 
-// The engine folds a session at its own point — the window less the room it keeps for the answer —
+// The engine folds a session at its own point — the window less the room it keeps free —
 // which is a good deal before the model's own limit is reached.
 const turn = (input: number, read: number) => [user("u1", "Haz A y B", now), assistant("a1", "Hecho.", now + 1, { input, read })]
 
 test("warns before the engine folds the session, and says how much room is left", async ({ page }) => {
-  await openSession(page, turn(120_000, 60_000))
+  await openSession(page, turn(100_000, 60_000))
 
-  // 180k counted against a 200k window that keeps 8k for the answer.
+  // 160k counted against a 200k window that keeps 30k free.
   await expect(page.locator(".fc-context")).toHaveClass(/fc-context-near/)
   const popover = await openMeter(page)
-  await expect(popover.locator(".fc-context-compaction")).toContainText("192.0k")
-  await expect(popover.locator(".fc-context-compaction")).toContainText(/12.0k (left|restantes)/)
+  await expect(popover.locator(".fc-context-compaction")).toContainText("170.0k")
+  await expect(popover.locator(".fc-context-compaction")).toContainText(/10.0k (left|restantes)/)
 })
 
 test("says the engine folds it now once the budget is gone", async ({ page }) => {

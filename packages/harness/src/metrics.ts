@@ -19,37 +19,40 @@ export type ContextFigures = {
   compaction?: { at: number; count: number }
 }
 
-/** The engine's own numbers (`session/overflow.ts`, `provider/transform.ts`), read rather than
- *  guessed: the meter warns about the compaction a session is actually about to get. */
-const COMPACTION_BUFFER = 20_000
-const OUTPUT_TOKEN_MAX = 32_000
+/** The engine's own numbers (`SessionCompaction`, OpenCode 2.3), read rather than guessed: the meter
+ *  warns about the compaction a session is actually about to get. */
+const COMPACTION_SHARE = 0.15
+const COMPACTION_BUFFER = 16_000
 
-export type CompactionConfig = { auto?: boolean; reserved?: number }
+/** The settings as the config file has them: `buffer`, or `reserved` as 1.x called it. Either is a
+ *  count of tokens or a share of the window, such as "20%". */
+export type CompactionConfig = { auto?: boolean; reserved?: number | string; buffer?: number | string }
 
 /**
- * The count at which the engine decides the session is full: the window less what it keeps for the
- * answer. Undefined when it will not compact — a model whose window it does not know, or automatic
- * compaction turned off — which is what tells the meter it has nothing to warn about.
+ * The count at which the engine decides the session is full: the window less the room it keeps free.
+ * Undefined when it will not compact — a model whose window it does not know, or automatic compaction
+ * turned off — which is what tells the meter it has nothing to warn about.
  *
- * The two branches are the engine's own: a model that reports an input limit leaves `reserved` off
- * it, and one that does not has the answer's room taken off the window instead, whatever the
- * configured reserve says.
+ * The window is the input limit where a model reports a smaller one. The room is the configured one
+ * if it fits, else 15% of the window, and never under 16k once the window is twice that. What the
+ * model can answer with does not enter into it.
  */
 export function compactionAt(model: ModelInfo | undefined, compaction?: CompactionConfig): number | undefined {
   // A model the catalog describes without limits is one whose window is unknown, not one of zero.
   const context = model?.limit?.context ?? 0
-  if (context === 0) return undefined
+  const input = model?.limit?.input ?? 0
+  const size = input && context ? Math.min(input, context) : input || context
+  if (size === 0) return undefined
   if (compaction?.auto === false) return undefined
-  const output = Math.min(model!.limit.output ?? 0, OUTPUT_TOKEN_MAX) || OUTPUT_TOKEN_MAX
-  const reserved = compaction?.reserved ?? Math.min(COMPACTION_BUFFER, output)
-  const input = model!.limit.input
-  return input ? Math.max(0, input - reserved) : Math.max(0, context - output)
+  const configured = compaction?.buffer ?? compaction?.reserved
+  const room = typeof configured === "string" ? Math.round((size * Number.parseFloat(configured)) / 100) : configured
+  if (room !== undefined && room < size) return size - room
+  return size - Math.max(Math.floor(size * COMPACTION_SHARE), size >= 2 * COMPACTION_BUFFER ? COMPACTION_BUFFER : 0)
 }
 
-/** How the engine counts a step against that point. The provider's own total is not in the message
- *  the client sees, so this is the sum the engine falls back to. */
+/** How the engine counts a step against that point: all of it, since the next prompt sends it back. */
 const overflowCount = (tokens: NonNullable<SessionMessageAssistant["tokens"]>) =>
-  tokens.input + tokens.output + tokens.cache.read + tokens.cache.write
+  tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
 
 /**
  * Whether the session is close enough to be folded for the meter to say so. The engine's rule is

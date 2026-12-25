@@ -7,7 +7,8 @@
  * have to know when the engine decides to ask.
  */
 export type Reply =
-  | { type: "text"; text: string }
+  /** `prompt` is how many tokens the provider says the request was, 10 when absent. */
+  | { type: "text"; text: string; prompt?: number }
   | { type: "tool"; name: string; input: unknown }
   /** An answer the provider cut at its output limit: all reasoning, ended on `length`. */
   | { type: "cut" }
@@ -35,7 +36,7 @@ export function startModel() {
           { status: reply.status },
         )
       if (reply.type === "cut") return stream([...cut()])
-      return stream(reply.type === "text" ? [...text(reply.text)] : [...tool(reply.name, reply.input)])
+      return stream(reply.type === "text" ? [...text(reply.text, reply.prompt)] : [...tool(reply.name, reply.input)])
     },
   })
   return {
@@ -60,10 +61,10 @@ function isTitleRequest(body: unknown) {
   )
 }
 
-function* text(value: string) {
+function* text(value: string, prompt?: number) {
   yield chunk({ role: "assistant" })
   yield chunk({ content: value })
-  yield chunk({}, "stop")
+  yield chunk({}, "stop", prompt)
 }
 
 function* cut() {
@@ -80,12 +81,12 @@ function* tool(name: string, input: unknown) {
   yield chunk({}, "tool_calls")
 }
 
-function chunk(delta: Record<string, unknown>, finish?: string) {
+function chunk(delta: Record<string, unknown>, finish?: string, prompt = 10) {
   return {
     id: "chatcmpl-contract",
     object: "chat.completion.chunk",
     choices: [{ index: 0, delta, ...(finish ? { finish_reason: finish } : {}) }],
-    ...(finish ? { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } } : {}),
+    ...(finish ? { usage: { prompt_tokens: prompt, completion_tokens: 5, total_tokens: prompt + 5 } } : {}),
   }
 }
 

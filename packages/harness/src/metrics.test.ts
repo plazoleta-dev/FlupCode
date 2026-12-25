@@ -148,10 +148,10 @@ describe("contextFigures", () => {
   })
 
   test("reports what the engine counts against its own point, caches and answer included", () => {
-    // The engine compares input + output + both caches, not the prompt alone.
-    const messages = [step({ input: 90_000, output: 400, read: 3_000 })]
+    // The engine compares input + output + reasoning + both caches, not the prompt alone.
+    const messages = [step({ input: 90_000, output: 400, reasoning: 600, read: 3_000 })]
     const figures = contextFigures(session(Date.now(), 0), messages, model(200_000), { reserved: 5_000 })
-    expect(figures.compaction).toEqual({ at: 200_000 - 32_000, count: 93_400 })
+    expect(figures.compaction).toEqual({ at: 195_000, count: 94_000 })
   })
 
   test("says nothing about a compaction while the figure is an estimate", () => {
@@ -173,19 +173,26 @@ describe("contextFigures", () => {
 describe("compactionAt", () => {
   const model = (limit: { context: number; input?: number; output: number }) => ({ limit }) as unknown as ModelInfo
 
-  test("keeps the answer's room, which is what the engine's own buffer stands for", () => {
-    // `min(limit.output, 32k)` off the window: 8k of room here.
-    expect(compactionAt(model({ context: 200_000, output: 8_000 }))).toBe(192_000)
-    // A model that can answer with more than the engine ever asks for is capped at 32k.
-    expect(compactionAt(model({ context: 200_000, output: 64_000 }))).toBe(168_000)
+  test("keeps 15% of the window free, and at least 16k once the window is twice that", () => {
+    expect(compactionAt(model({ context: 200_000, output: 8_000 }))).toBe(170_000)
+    expect(compactionAt(model({ context: 32_768, output: 8_192 }))).toBe(16_768)
+    expect(compactionAt(model({ context: 16_000, output: 4_000 }))).toBe(13_600)
+    // What the model can answer with changes nothing.
+    expect(compactionAt(model({ context: 200_000, output: 64_000 }))).toBe(170_000)
   })
 
-  test("holds back the configured reserve, and counts from the input limit when there is one", () => {
-    // Without a reported input limit the engine takes the answer's room off the window, whatever the
-    // reserve says: `reserved` only enters its own branch of that rule.
-    expect(compactionAt(model({ context: 200_000, output: 8_000 }), { reserved: 5_000 })).toBe(192_000)
-    expect(compactionAt(model({ context: 200_000, input: 190_000, output: 8_000 }))).toBe(182_000)
-    expect(compactionAt(model({ context: 200_000, input: 190_000, output: 8_000 }), { reserved: 5_000 })).toBe(185_000)
+  test("holds back the configured room under either name, in tokens or as a share", () => {
+    const window = model({ context: 200_000, output: 8_000 })
+    expect(compactionAt(window, { reserved: 5_000 })).toBe(195_000)
+    expect(compactionAt(window, { buffer: 5_000 })).toBe(195_000)
+    expect(compactionAt(window, { buffer: "20%" })).toBe(160_000)
+    // Room that leaves no window is ignored.
+    expect(compactionAt(window, { buffer: 200_000 })).toBe(170_000)
+  })
+
+  test("counts from the input limit when it is the smaller one", () => {
+    expect(compactionAt(model({ context: 200_000, input: 100_000, output: 8_000 }))).toBe(84_000)
+    expect(compactionAt(model({ context: 200_000, input: 300_000, output: 8_000 }))).toBe(170_000)
   })
 
   test("nothing to warn about when the engine will not compact", () => {
