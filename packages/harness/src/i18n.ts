@@ -793,6 +793,14 @@ const ES: Record<string, string> = {
   "Effort levels": "Niveles de esfuerzo",
   "Use lowercase words separated by commas": "Usa palabras en minúscula separadas por comas",
   "Optional. Comma-separated reasoning effort levels.": "Opcional. Niveles de esfuerzo separados por comas.",
+  "Context window (tokens)": "Ventana de contexto (tokens)",
+  "Maximum output (tokens)": "Salida máxima (tokens)",
+  "Without a context window the engine assumes 200,000 tokens, and a smaller model stops before it is compacted. Use the size your server runs it with.":
+    "Sin ventana de contexto, el motor supone 200.000 tokens y un modelo más pequeño se para antes de compactar. Usa el tamaño con el que lo ejecuta tu servidor.",
+  "Use a whole number of tokens": "Usa un número entero de tokens",
+  "Must be smaller than the context window": "Debe ser menor que la ventana de contexto",
+  "Set the context window of {models} so its sessions are compacted in time.":
+    "Indica la ventana de contexto de {models} para que sus sesiones se compacten a tiempo.",
   "Headers (optional)": "Encabezados (opcional)",
   Header: "Encabezado",
   "Header-Name": "Nombre-Encabezado",

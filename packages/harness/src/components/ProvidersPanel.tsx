@@ -8,7 +8,7 @@ import type {
   IntegrationOAuthMethod,
   ProviderDirectoryInfo,
 } from "../engine-types"
-import { isEditableProvider, type ConfiguredProvider, type CustomProviderResult } from "../custom-provider"
+import { isEditableProvider, modelsWithoutContext, type ConfiguredProvider, type CustomProviderResult } from "../custom-provider"
 import { CustomProviderForm } from "./CustomProviderForm"
 import { t } from "../i18n"
 import { Modal, ModalClose } from "./Modal"
@@ -237,6 +237,13 @@ export const ProvidersEditor: Component<ProvidersEditorProps> = (props) => {
                             {provider.id}
                             <Show when={models() > 0}> · {t("{count} models", { count: models() })}</Show>
                           </span>
+                          <Show when={configured() && modelsWithoutContext(props.configuredProviders[provider.id] ?? {}).length > 0}>
+                            <span class="fc-field-hint">
+                              {t("Set the context window of {models} so its sessions are compacted in time.", {
+                                models: modelsWithoutContext(props.configuredProviders[provider.id] ?? {}).join(", "),
+                              })}
+                            </span>
+                          </Show>
                         </div>
                         <span class="fc-chip" classList={{ "fc-chip-active": configured() }}>
                           {configured() ? t("Configured") : t("Not configured")}

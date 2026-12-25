@@ -105,7 +105,7 @@ export const CustomProviderForm: Component<CustomProviderFormProps> = (props) =>
     loadConfigured(value.trim())
   }
 
-  const setModel = (index: number, key: "id" | "name" | "effort", value: string) => {
+  const setModel = (index: number, key: "id" | "name" | "context" | "output" | "effort", value: string) => {
     setForm("models", index, key, value)
     setForm("models", index, "err", key, undefined)
   }
@@ -133,7 +133,7 @@ export const CustomProviderForm: Component<CustomProviderFormProps> = (props) =>
   return (
     <Modal
       onClose={props.onClose}
-      class="fc-modal fc-modal-wide"
+      class="fc-modal fc-modal-wide fc-provider-form"
       label={props.editing ? t("Edit provider") : t("Custom provider")}
     >
       <div class="fc-modal-header">
@@ -226,6 +226,28 @@ export const CustomProviderForm: Component<CustomProviderFormProps> = (props) =>
                 <Show when={model.err.name}>{(message) => <span class="fc-modal-error">{message()}</span>}</Show>
               </label>
               <label class="fc-field">
+                <span>{t("Context window (tokens)")}</span>
+                <input
+                  class="fc-question-custom"
+                  inputmode="numeric"
+                  placeholder="32768"
+                  value={model.context}
+                  onInput={(event) => setModel(index(), "context", event.currentTarget.value)}
+                />
+                <Show when={model.err.context}>{(message) => <span class="fc-modal-error">{message()}</span>}</Show>
+              </label>
+              <label class="fc-field">
+                <span>{t("Maximum output (tokens)")}</span>
+                <input
+                  class="fc-question-custom"
+                  inputmode="numeric"
+                  placeholder="8192"
+                  value={model.output}
+                  onInput={(event) => setModel(index(), "output", event.currentTarget.value)}
+                />
+                <Show when={model.err.output}>{(message) => <span class="fc-modal-error">{message()}</span>}</Show>
+              </label>
+              <label class="fc-field">
                 <span>{t("Effort levels")}</span>
                 <input
                   class="fc-question-custom"
@@ -245,6 +267,11 @@ export const CustomProviderForm: Component<CustomProviderFormProps> = (props) =>
               >
                 <Icon name="close" />
               </button>
+              <Show when={!model.context.trim()}>
+                <span class="fc-field-hint" style={{ "flex-basis": "100%" }}>
+                  {t("Without a context window the engine assumes 200,000 tokens, and a smaller model stops before it is compacted. Use the size your server runs it with.")}
+                </span>
+              </Show>
             </div>
           )}
         </For>

@@ -198,6 +198,21 @@ for (const locale of ["en", "es"] as const) {
   })
 }
 
+test("the provider form reaches Save on a laptop's window, and asks for the window an output comes out of", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await open(page, "/?dialog=settings&section=providers", "en")
+  await page.getByRole("button", { name: "Add provider" }).first().click()
+  const dialog = page.getByRole("dialog", { name: "Custom provider" })
+  await expect(dialog.getByText(/the engine assumes 200,000 tokens/)).toBeVisible()
+  await dialog.getByLabel("Maximum output (tokens)").fill("8192")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click({ timeout: 5_000 })
+  await expect(dialog.locator("label", { hasText: "Context window (tokens)" })).toContainText("Required")
+  await dialog.getByLabel("Context window (tokens)").fill("32768")
+  await expect(dialog.getByText(/the engine assumes 200,000 tokens/)).toHaveCount(0)
+})
+
 test("a closed dialog plays its exit on a copy that leaves when the motion ends", async ({ page }) => {
   await open(page, "/?dialog=about", "en")
   await expect(topDialog(page)).toBeVisible()

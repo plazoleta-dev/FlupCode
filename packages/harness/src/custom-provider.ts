@@ -7,6 +7,8 @@ type Translator = (key: string, vars?: Record<string, string | number>) => strin
 export type ModelErr = {
   id?: string
   name?: string
+  context?: string
+  output?: string
   effort?: string
 }
 
@@ -19,7 +21,13 @@ export type ModelRow = {
   row: string
   id: string
   name: string
+  /** The window the server really runs the model with, in tokens. */
+  context: string
+  /** The longest answer, in tokens. */
+  output: string
   effort: string
+  /** The entry the row was opened from, so saving keeps what the form does not show. */
+  saved?: ConfiguredModel
   err: ModelErr
 }
 
@@ -51,6 +59,13 @@ export type CustomProviderResult = {
   config: Record<string, unknown>
 }
 
+export type ConfiguredModel = {
+  name?: string
+  limit?: { context?: number; input?: number; output?: number }
+  variants?: Record<string, unknown>
+  [key: string]: unknown
+}
+
 /** A provider already written to the global config, as the engine reads it back (V1 shape). */
 export type ConfiguredProvider = {
   name?: string
@@ -59,8 +74,19 @@ export type ConfiguredProvider = {
     baseURL?: string
     headers?: Record<string, string>
   }
-  models?: Record<string, { name?: string; variants?: Record<string, unknown> }>
+  models?: Record<string, ConfiguredModel>
 }
+
+/**
+ * The models of a provider this form owns that do not say how big their window is. The engine takes
+ * those for 200k-token models, so a smaller one fills up and is cut off before it is ever compacted.
+ */
+export const modelsWithoutContext = (provider: ConfiguredProvider) =>
+  isEditableProvider(provider)
+    ? Object.entries(provider.models ?? {})
+        .filter(([, model]) => !model.limit?.context)
+        .map(([id]) => id)
+    : []
 
 /** Only the OpenAI-compatible entries this form owns can be reopened; a known provider override is left alone. */
 export const isEditableProvider = (provider: ConfiguredProvider) => provider.npm === OPENAI_COMPATIBLE
@@ -115,14 +141,33 @@ export function validateCustomProvider(input: ValidateArgs) {
             return undefined
           })()
     const nameError = !m.name.trim() ? input.t("Required") : undefined
-    return { id: idError, name: nameError, effort: effortError(m.effort, input.t) }
+    return { id: idError, name: nameError, ...limitErrors(m, input.t), effort: effortError(m.effort, input.t) }
   })
-  const modelsValid = models.every((m) => !m.id && !m.name && !m.effort)
+  const modelsValid = models.every((m) => !m.id && !m.name && !m.context && !m.output && !m.effort)
   const modelConfig = Object.fromEntries(
     input.form.models.map((m) => {
       const levels = effortLevels(m.effort)
-      const variants = Object.fromEntries(levels.map((level) => [level, { reasoningEffort: level }]))
-      return [m.id.trim(), { name: m.name.trim(), ...(levels.length ? { variants } : {}) }]
+      const variants = Object.fromEntries(
+        levels.map((level) => [level, m.saved?.variants?.[level] ?? { reasoningEffort: level }]),
+      )
+      const { limit, variants: _, ...kept } = m.saved ?? {}
+      return [
+        m.id.trim(),
+        {
+          ...kept,
+          name: m.name.trim(),
+          ...(m.context.trim()
+            ? {
+                limit: {
+                  ...(limit?.input ? { input: limit.input } : {}),
+                  context: Number(m.context),
+                  ...(m.output.trim() ? { output: Number(m.output) } : {}),
+                },
+              }
+            : {}),
+          ...(levels.length ? { variants } : {}),
+        },
+      ]
     }),
   )
 
@@ -205,6 +250,22 @@ function effortLevels(input: string) {
   )
 }
 
+/** Whole tokens, both optional, but an answer's room means nothing without the window it comes out of. */
+function limitErrors(model: ModelRow, t: Translator) {
+  const invalid = (value: string) =>
+    value.trim() && !/^[1-9]\d*$/.test(value.trim()) ? t("Use a whole number of tokens") : undefined
+  const context = invalid(model.context) ?? (model.output.trim() && !model.context.trim() ? t("Required") : undefined)
+  const output = invalid(model.output)
+  return {
+    context,
+    output:
+      output ??
+      (!context && model.output.trim() && Number(model.output) >= Number(model.context)
+        ? t("Must be smaller than the context window")
+        : undefined),
+  }
+}
+
 function effortError(input: string, t: Translator) {
   const seen = new Set<string>()
   for (const level of input
@@ -233,6 +294,9 @@ export function formFromConfigured(entry: ConfiguredProvider) {
     ...modelRow(),
     id,
     name: model.name ?? id,
+    context: model.limit?.context ? String(model.limit.context) : "",
+    output: model.limit?.output ? String(model.limit.output) : "",
+    saved: model,
     effort: Object.keys(model.variants ?? {}).join(","),
   }))
   const headers = Object.entries(entry.options?.headers ?? {}).map(([key, value]) => ({
@@ -252,5 +316,13 @@ let row = 0
 
 const nextRow = () => `row-${row++}`
 
-export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", effort: "", err: {} })
+export const modelRow = (): ModelRow => ({
+  row: nextRow(),
+  id: "",
+  name: "",
+  context: "",
+  output: "",
+  effort: "",
+  err: {},
+})
 export const headerRow = (): HeaderRow => ({ row: nextRow(), key: "", value: "", err: {} })
