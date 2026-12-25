@@ -1,4 +1,4 @@
-import { For, Show, batch, createEffect, createMemo, createSignal, onCleanup, type Component } from "solid-js"
+import { For, Show, batch, createEffect, createMemo, createSignal, lazy, onCleanup, type Component } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createResource } from "../resource"
 import { createReconciledList } from "../reconciled"
@@ -28,7 +28,6 @@ import { t } from "../i18n"
 import { toast } from "../toast"
 import { modelSwitchWarningOn, needsModelSwitchWarning, rememberModelSwitch } from "../model-switch"
 import { hasModel, replacementModel } from "../model-catalog"
-import { AdaptiveChip } from "./AdaptiveChip"
 import { Composer } from "./Composer"
 import { ModelSwitchDialog } from "./ModelSwitchDialog"
 import { ModelUnavailableDock } from "./ModelUnavailableDock"
@@ -36,6 +35,8 @@ import { BrowserApprovalDock, PermissionDock, type PermissionReply } from "./Per
 import { QuestionDock } from "./QuestionDock"
 import { SessionView } from "./SessionView"
 import { Icon } from "./Icon"
+
+const AdaptiveChip = lazy(() => import("./AdaptiveChip").then((module) => ({ default: module.AdaptiveChip })))
 
 type SessionPaneProps = {
   session: SessionInfo
