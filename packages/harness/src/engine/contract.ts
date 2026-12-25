@@ -134,7 +134,8 @@ export type EngineClient = {
     config: () => Promise<{
         compaction?: {
             auto?: boolean | undefined;
-            reserved?: number | undefined;
+            reserved?: number | string | undefined;
+            buffer?: number | string | undefined;
         } | undefined;
         flupcode?: {
             composeTools?: string[] | undefined;
