@@ -12,7 +12,6 @@ import { SessionView } from "../../components/SessionView"
 import { ModelUnavailableDock } from "../../components/ModelUnavailableDock"
 import { permissionMode } from "../../permission-modes"
 import { GuardrailBanner } from "../../components/GuardrailBanner"
-import { AdaptiveChip } from "../../components/AdaptiveChip"
 import { RemoteHome } from "../../components/RemoteHome"
 import { ChatHero, ChatStarters } from "../../components/ChatHome"
 import { SessionTabs } from "../../components/SessionTabs"
@@ -20,6 +19,10 @@ import { PanelBoundary } from "../../components/PanelBoundary"
 import { useApp } from "../../app-context"
 
 const SplitPanes = lazy(() => import("./SplitPanes"))
+// Only servers with the adaptive layer draw it, and inside a closed menu: it stays out of startup.
+const AdaptiveChip = lazy(() =>
+  import("../../components/AdaptiveChip").then((module) => ({ default: module.AdaptiveChip })),
+)
 
 /** The session column: the open session (or split panes) with its docks and composer, or the home. */
 export function SessionColumn() {
