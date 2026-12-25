@@ -114,6 +114,7 @@ test("a queued prompt waits in the session inbox, even across a reload", async (
   const harness = await openRunningSession(page)
   const composer = page.getByPlaceholder(/Type \/ for commands/i)
 
+  await page.locator(".fc-options > .fc-dock-icon").click()
   await page.locator(".fc-delivery .fc-mode-button").click()
   await page.locator('.fc-mode-item[data-delivery="queue"]').click()
   await composer.fill("And then write the tests")
@@ -136,6 +137,7 @@ test("a queued prompt can be sent early or dropped", async ({ page }) => {
   const harness = await openRunningSession(page)
   const composer = page.getByPlaceholder(/Type \/ for commands/i)
 
+  await page.locator(".fc-options > .fc-dock-icon").click()
   await page.locator(".fc-delivery .fc-mode-button").click()
   await page.locator('.fc-mode-item[data-delivery="queue"]').click()
 
@@ -158,11 +160,15 @@ test("a queued prompt can be sent early or dropped", async ({ page }) => {
 
 test("the delivery choice is remembered", async ({ page }) => {
   await openRunningSession(page)
+  await page.locator(".fc-options > .fc-dock-icon").click()
   await page.locator(".fc-delivery .fc-mode-button").click()
   await page.locator('.fc-mode-item[data-delivery="queue"]').click()
   await expect(page.locator(".fc-delivery .fc-mode-button")).toContainText(/Queue|Encolar/i)
 
+  // Closed, the button still says that something is not on its usual value.
   await page.reload()
+  await expect(page.locator(".fc-options > .fc-dock-icon")).toHaveAccessibleName(/Queue|Encolar/i)
+  await page.locator(".fc-options > .fc-dock-icon").click()
   await expect(page.locator(".fc-delivery .fc-mode-button")).toContainText(/Queue|Encolar/i)
 })
 
@@ -182,5 +188,6 @@ test("the delivery control is there before the agent starts working", async ({ p
   await page.goto("/")
 
   // A control that only appears once the agent is already working is a control nobody finds.
+  await page.locator(".fc-options > .fc-dock-icon").click()
   await expect(page.locator(".fc-delivery .fc-mode-button")).toBeVisible()
 })

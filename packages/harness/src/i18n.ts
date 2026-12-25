@@ -223,6 +223,7 @@ const ES: Record<string, string> = {
   Steering: "Redirigiendo",
   "Redirect the turn that is running": "Redirige el turno en curso",
   "Wait until the session is done": "Espera a que la sesión termine",
+  "More options": "Más opciones",
   "While the agent works": "Mientras el agente trabaja",
   "What happens to a prompt sent while the agent works": "Qué pasa con un mensaje enviado mientras el agente trabaja",
   "Try again": "Reintentar",

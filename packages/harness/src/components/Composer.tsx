@@ -5,12 +5,12 @@ import { chipRefs, type ContextChip } from "../context-chip"
 import { ContextChips } from "./ContextChips"
 import { t } from "../i18n"
 import { ModeMenu } from "./ModeMenu"
-import { DeliveryMenu } from "./DeliveryMenu"
+import { OptionsMenu } from "./OptionsMenu"
 import { FolderMenu } from "./FolderMenu"
 import { EffortMenu } from "./EffortMenu"
 import { ContextMeter, type SessionSpend } from "./ContextMeter"
 import { RepoBar } from "./RepoBar"
-import { AddMenu, AgentMenu, ModelMenu } from "./DockMenus"
+import { AddMenu, ModelMenu } from "./DockMenus"
 import { Icon } from "./Icon"
 import { ComposerMenu } from "./ComposerMenu"
 import { commandBadge, filterCommands, mentionItems, mentionToken, pickMention, refsIn, slashQuery, type MentionItem } from "../composer-menus"
@@ -119,8 +119,8 @@ type ComposerProps = {
   onOpenFolder: () => void
   onAgentChange: (agent: string) => void
   onPermissionModeChange: (id: string) => void
-  /** The session's "Adaptive" chip (AH-E02), drawn with the other context chips when the server has it. */
-  adaptiveChip?: JSX.Element
+  /** The session's "Adaptive" chip (AH-E02), a row of the options menu when the server has it. */
+  adaptiveChip?: (onPaused: (paused: boolean) => void) => JSX.Element
 }
 
 const DesktopComposer: Component<ComposerProps> = (props) => {
@@ -603,14 +603,17 @@ const DesktopComposer: Component<ComposerProps> = (props) => {
               <span class="fc-chip fc-chip-active">{t("Shell")}</span>
             </Show>
             <Show when={!chat()}>
-              <Show when={choices().length > 1}>
-                <AgentMenu agents={choices()} value={props.agent} onChange={props.onAgentChange} />
-              </Show>
               <ModeMenu value={props.permissionMode} onChange={props.onPermissionModeChange} />
               {/* Always here, not only mid-turn: it is a standing preference, and a control that
                   appears only once the agent is already working is a control nobody finds. */}
-              <DeliveryMenu value={props.delivery} onChange={props.onDeliveryChange} />
-              {props.adaptiveChip}
+              <OptionsMenu
+                agents={choices()}
+                agent={props.agent}
+                onAgentChange={props.onAgentChange}
+                delivery={props.delivery}
+                onDeliveryChange={props.onDeliveryChange}
+                adaptiveChip={props.adaptiveChip}
+              />
             </Show>
           </div>
 

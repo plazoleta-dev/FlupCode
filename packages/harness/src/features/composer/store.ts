@@ -15,6 +15,7 @@ import {
 import { recordPrompt } from "../../prompt-history"
 import { modelSwitchWarningOn, needsModelSwitchWarning } from "../../model-switch"
 import { hasModel, replacementModel } from "../../model-catalog"
+import { DEFAULT_AGENT } from "../../agents"
 import { CHAT_PERMISSION, CHAT_SYSTEM, COWORK_AGENT, coworkSystem } from "../../chat"
 import { messageID } from "../../ids"
 import type { Delivery } from "../../pending-prompts"
@@ -34,7 +35,7 @@ import type { AppStores } from "../../app-context"
 
 export function createComposer(app: AppStores) {
   const [prompt, setPrompt] = createSignal("")
-  const [agent, setAgent] = createSignal(readStorage(STORAGE_KEYS.agent, "plan"))
+  const [agent, setAgent] = createSignal(readStorage(STORAGE_KEYS.agent, DEFAULT_AGENT))
   const [permissionModeId, setPermissionModeId] = createSignal(readStorage(STORAGE_KEYS.permissionMode, "auto"))
   // Steering is the engine's own default, so a prompt sent mid-turn redirects the work in flight
   // unless the reader says to wait; see DeliveryMenu.

@@ -36,8 +36,13 @@ export const ModeMenu: Component<ModeMenuProps> = (props) => {
 
   return (
     <div class="fc-mode" ref={root}>
-      <button class="fc-mode-button" type="button" onClick={() => (open() ? close() : setOpen(true))}>
-        {t(permissionMode(props.value).label)}
+      <button
+        class="fc-mode-button"
+        type="button"
+        title={t(permissionMode(props.value).label)}
+        onClick={() => (open() ? close() : setOpen(true))}
+      >
+        <span class="fc-dock-text-label">{t(permissionMode(props.value).label)}</span>
         <span class="fc-mode-caret">
           <Icon name="chevron-down" />
         </span>

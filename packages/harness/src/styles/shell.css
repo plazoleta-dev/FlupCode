@@ -7751,10 +7751,42 @@ button.fc-status {
   padding: 0 2px 0 7px;
 }
 
+/* No control may cover its neighbour. Short of room, the model's name is cut first, then the
+   permission mode's and the folder's; the right half asks for a minimum, and past it takes a line of
+   its own. A shrinking menu has to cut its own label: `min-width: 0` alone lets the text spill out. */
+.fc-composer .fc-composer-bottom {
+  flex-wrap: wrap;
+}
+
 .fc-composer .fc-composer-left,
 .fc-composer .fc-composer-right {
   gap: 2px;
   min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.fc-composer .fc-composer-right {
+  flex: 1 1 0;
+  min-width: min(240px, 100%);
+  justify-content: flex-end;
+}
+
+.fc-composer .fc-composer-left > *,
+.fc-composer .fc-composer-right > * {
+  flex-shrink: 0;
+}
+
+.fc-composer .fc-composer-left > .fc-mode,
+.fc-composer .fc-composer-left > .fc-folder,
+.fc-composer .fc-composer-right > .fc-dock-menu {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.fc-composer .fc-mode-button,
+.fc-composer .fc-folder-button,
+.fc-composer .fc-dock-text {
+  max-width: 100%;
 }
 
 .fc-composer .fc-mode-caret {
@@ -7829,12 +7861,13 @@ button.fc-status {
 }
 
 .fc-composer .fc-folder-button {
-  max-width: 220px;
+  max-width: min(220px, 100%);
   border: 1px dashed var(--fc-border);
   color: var(--fc-text-muted);
 }
 
 .fc-dock-text-label {
+  min-width: 0;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7867,6 +7900,71 @@ button.fc-status {
   gap: 1px;
   border: 1px solid var(--fc-border);
   background: var(--fc-bg-elevated);
+}
+
+/* The dock's options: each row is a menu of its own, which opens over the panel. */
+.fc-options > .fc-dock-icon {
+  position: relative;
+}
+
+.fc-options-dot {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fc-accent);
+}
+
+.fc-options-panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: max-content;
+  min-width: 300px;
+  max-width: min(360px, 90vw);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 1px solid var(--fc-border);
+  border-radius: var(--fc-radius-md);
+  background: var(--fc-bg-elevated);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+.fc-options-panel[hidden] {
+  display: none;
+}
+
+.fc-options-panel .fc-mode,
+.fc-options-panel .fc-dock-menu {
+  position: static;
+}
+
+.fc-composer .fc-options-panel .fc-mode-button,
+.fc-composer .fc-options-panel .fc-dock-text {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+}
+
+.fc-options-name {
+  flex: 1;
+  text-align: left;
+}
+
+.fc-options-panel .fc-dock-text-label {
+  color: var(--fc-text-muted);
+}
+
+.fc-composer .fc-options-panel .fc-mode-popover,
+.fc-composer .fc-options-panel .fc-dock-popover {
+  bottom: -1px;
+  left: -1px;
+  min-width: calc(100% + 2px);
 }
 
 .fc-dock-popover-right {

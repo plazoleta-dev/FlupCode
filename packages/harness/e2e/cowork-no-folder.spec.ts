@@ -71,6 +71,8 @@ async function openChat(page: Page, legacy = false) {
   return created
 }
 
+const options = (page: Page) => page.locator(".fc-options > .fc-dock-icon")
+
 /**
  * Cowork offered no way out without a folder: the send did nothing on this screen and the reason
  * only appeared in the code home. A turn is usually reading, searching or running a command, so a
@@ -92,7 +94,8 @@ test("Cowork sends from the chat home with no folder, and says so when a send ca
 
 test("Cowork offers primary agents and keeps its mode with a custom agent", async ({ page }) => {
   const created = await openChat(page)
-  const picker = page.locator(".fc-dock-text").filter({ hasText: /^cowork$/i }).first()
+  await options(page).click()
+  const picker = page.locator(".fc-options-panel .fc-dock-text").filter({ hasText: /cowork$/i })
   await picker.click()
   await expect(page.getByText("Internal", { exact: true })).toHaveCount(0)
   await page.getByText("Cowork-fast", { exact: true }).click()
@@ -104,14 +107,17 @@ test("Cowork offers primary agents and keeps its mode with a custom agent", asyn
 
 test("an existing Cowork conversation keeps its chosen agent across reloads", async ({ page }) => {
   await openChat(page, true)
-  const picker = page.locator(".fc-dock-text").filter({ hasText: /^cowork$/i }).first()
+  await options(page).click()
+  const picker = page.locator(".fc-options-panel .fc-dock-text").filter({ hasText: /cowork$/i })
   await picker.click()
   const update = page.waitForRequest((req) => req.method() === "PATCH" && req.url().endsWith("/ses_chat"))
   await page.getByText("Cowork-fast", { exact: true }).click()
   expect((await update).postDataJSON().metadata).toEqual({ origin: "test", flupcodeCowork: true })
-  const custom = page.locator(".fc-dock-text").filter({ hasText: /^cowork-fast$/i }).first()
+  const custom = page.locator(".fc-options-panel .fc-dock-text").filter({ hasText: /cowork-fast$/i })
   await expect(custom).toBeVisible()
   await page.reload()
+  await expect(options(page)).toHaveAccessibleName(/cowork-fast/)
+  await options(page).click()
   await expect(custom).toBeVisible()
   await custom.click()
   await page.getByText("Cowork", { exact: true }).last().click()

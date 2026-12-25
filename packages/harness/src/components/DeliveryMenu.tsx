@@ -22,8 +22,15 @@ export const DeliveryMenu: Component<{ value: Delivery; onChange: (value: Delive
     const onDocClick = (event: MouseEvent) => {
       if (root && !root.contains(event.target as Node)) setOpen(false)
     }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false)
+    }
     document.addEventListener("mousedown", onDocClick)
-    onCleanup(() => document.removeEventListener("mousedown", onDocClick))
+    document.addEventListener("keydown", onKey)
+    onCleanup(() => {
+      document.removeEventListener("mousedown", onDocClick)
+      document.removeEventListener("keydown", onKey)
+    })
   })
 
   const current = () => OPTIONS.find((option) => option.id === props.value) ?? OPTIONS[0]!
@@ -36,10 +43,9 @@ export const DeliveryMenu: Component<{ value: Delivery; onChange: (value: Delive
         title={t("What happens to a prompt sent while the agent works")}
         onClick={() => setOpen((value) => !value)}
       >
-        {t(current().label)}
-        <span class="fc-mode-caret">
-          <Icon name="chevron-down" />
-        </span>
+        <span class="fc-options-name">{t("While the agent works")}</span>
+        <span class="fc-dock-text-label">{t(current().label)}</span>
+        <Icon name="chevron-right" />
       </button>
       <Show when={open()}>
         <div class="fc-mode-popover">
