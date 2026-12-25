@@ -3058,6 +3058,12 @@ button.fc-status {
   width: min(600px, 100%);
 }
 
+/* Taller than a laptop's window with one model in it: it scrolls, so Save is always within reach. */
+.fc-provider-form {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
 .fc-modal-xl {
   width: min(940px, 96vw);
 }
