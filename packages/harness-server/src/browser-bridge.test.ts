@@ -210,6 +210,48 @@ describe.skipIf(!existsSync(chromiumPath))("FlupCode Bridge in Chromium (BU-04)"
   }, 60_000)
 })
 
+describe.skipIf(!existsSync(chromiumPath))("FlupCode Bridge changes port (BU-04)", () => {
+  // The browser is told the port as it starts, while the extension may still be reading the old one.
+  // That read has to lose: the next try is an alarm, 30 seconds away.
+  test("a late read of the old port does not keep it from the new one", async () => {
+    const hellos: string[] = []
+    // Takes the connection and never answers: a port that refused it would free the socket at once.
+    const silent = Bun.listen({ port: 0, hostname: "127.0.0.1", socket: { data() {} } })
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (request, bunServer) => (bunServer.upgrade(request, { data: undefined }) ? undefined : new Response("no")),
+      websocket: {
+        message(_socket, data) {
+          hellos.push((JSON.parse(String(data)) as { type: string }).type)
+        },
+      },
+    })
+    const browser = await launchBridgeBrowser()
+    try {
+      await browser.worker.evaluate(async (ports) => {
+        const area = chrome.storage.local
+        const read = area.get.bind(area)
+        // Every read answers late with what it saw when it was asked, so the old port's comes back
+        // after the change and before the new port's.
+        area.get = async (keys) => {
+          const seen = await read(keys)
+          await new Promise((resolve) => setTimeout(resolve, 500))
+          return seen
+        }
+        await area.set({ port: ports.old })
+        await new Promise((resolve) => setTimeout(resolve, 250))
+        await area.set({ port: ports.next })
+      }, { old: silent.port, next: server.port ?? 0 })
+      await until(() => hellos[0], (type) => type === "hello", 10_000, "the hello on the new port")
+    } finally {
+      await browser.stop()
+      server.stop(true)
+      silent.stop(true)
+    }
+  }, 60_000)
+})
+
 describe.skipIf(!existsSync(chromiumPath))("FlupCode Bridge refuses on its own (BU-04)", () => {
   /**
    * A harness that asks for too much: the extension's own checks, with nothing in the harness to
