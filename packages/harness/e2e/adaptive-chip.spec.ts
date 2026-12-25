@@ -123,6 +123,7 @@ async function openApp(page: Page, capabilities: string[]) {
   return calls
 }
 
+const options = (page: Page) => page.locator(".fc-composer .fc-options > .fc-dock-icon")
 const chip = (page: Page) => page.locator(".fc-composer .fc-adaptive-chip")
 
 test("a server without adaptive-session shows no chip and is never asked", async ({ page }) => {
@@ -138,6 +139,7 @@ test("the chip shows the turn's suggested skills, the applied plan and the model
   await openApp(page, ["adaptive-session", "adaptive-decisions", "adaptive-config"])
   await page.goto("/")
 
+  await options(page).click()
   const button = chip(page).getByRole("button", { name: "Adaptive" })
   await expect(button).toBeVisible()
   await button.click()
@@ -155,12 +157,18 @@ test("the chip shows the turn's suggested skills, the applied plan and the model
   await page.keyboard.press("Escape")
   await expect(popover).toHaveCount(0)
   await expect(button).toBeFocused()
+
+  // A second Escape closes the options, not the first one with it.
+  await page.keyboard.press("Escape")
+  await expect(button).toBeHidden()
+  await expect(options(page)).toBeFocused()
 })
 
 test("pause in this session writes the override and the chip says so", async ({ page }) => {
   const calls = await openApp(page, ["adaptive-session"])
   await page.goto("/")
 
+  await options(page).click()
   await chip(page).getByRole("button", { name: "Adaptive" }).click()
   const popover = page.getByRole("dialog", { name: "Adaptive on this turn" })
   await popover.getByRole("button", { name: "Pause in this session" }).click()
@@ -169,6 +177,10 @@ test("pause in this session writes the override and the chip says so", async ({ 
     .toEqual([{ path: "/harness/adaptive/sessions/ses_ad/override", body: { paused: true } }])
   await expect(chip(page).getByRole("button", { name: "Adaptive · paused" })).toBeVisible()
   await expect(popover.getByRole("status")).toContainText("Paused in this session")
+
+  // The pause is out of sight in the closed menu, so the dock's button carries it.
+  await expect(options(page)).toHaveAccessibleName(/Adaptive · paused/)
+  await expect(page.locator(".fc-options-dot")).toBeVisible()
 
   await popover.getByRole("button", { name: "Resume in this session" }).click()
   await expect.poll(() => calls.puts.at(-1)?.body).toEqual({ paused: false })
@@ -179,6 +191,7 @@ test("don't suggest a skill excludes it for this session, and it can be suggeste
   const calls = await openApp(page, ["adaptive-session"])
   await page.goto("/")
 
+  await options(page).click()
   await chip(page).getByRole("button", { name: "Adaptive" }).click()
   const popover = page.getByRole("dialog", { name: "Adaptive on this turn" })
   await popover.getByRole("button", { name: "Don't suggest testing" }).click()
@@ -195,6 +208,7 @@ test("why? opens the decision behind the turn in the Decisions screen", async ({
   const calls = await openApp(page, ["adaptive-session", "adaptive-decisions"])
   await page.goto("/")
 
+  await options(page).click()
   await chip(page).getByRole("button", { name: "Adaptive" }).click()
   await page.getByRole("dialog", { name: "Adaptive on this turn" }).getByRole("button", { name: "Why?" }).click()
 

@@ -485,16 +485,19 @@ export const SessionPane: Component<SessionPaneProps> = (props) => {
         onOpenFolder={() => undefined}
         onAgentChange={props.onAgentChange}
         onPermissionModeChange={props.onPermissionModeChange}
-        adaptiveChip={
-          props.adaptive ? (
-            <AdaptiveChip
-              serverUrl={props.adaptive.serverUrl}
-              sessionID={sessionID()}
-              busy={generating()}
-              onWhy={props.adaptive.onWhy}
-            />
-          ) : undefined
-        }
+        adaptiveChip={(onPaused) => (
+          <Show when={props.adaptive}>
+            {(adaptive) => (
+              <AdaptiveChip
+                serverUrl={adaptive().serverUrl}
+                sessionID={sessionID()}
+                busy={generating()}
+                onWhy={adaptive().onWhy}
+                onPaused={onPaused}
+              />
+            )}
+          </Show>
+        )}
       />
 
       <ModelSwitchDialog

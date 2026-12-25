@@ -13,6 +13,8 @@ const DockPopover: Component<{
   /** Where the menu opens. The dock sits at the bottom and rises; a row inside a scrolling panel drops. */
   placement?: "up" | "down"
   disabled?: boolean
+  /** The tooltip, when it says more than the title does. */
+  hint?: string
   children: (close: () => void) => JSX.Element
 }> = (props) => {
   const [open, setOpen] = createSignal(false)
@@ -44,7 +46,7 @@ const DockPopover: Component<{
         class={props.class}
         classList={{ "fc-dock-open": open() }}
         type="button"
-        title={props.title}
+        title={props.hint ?? props.title}
         aria-label={props.title}
         aria-haspopup="menu"
         aria-expanded={open()}
@@ -189,6 +191,7 @@ export const ModelMenu: Component<{
     <DockPopover
       class="fc-dock-text"
       title={t("Model")}
+      hint={`${t("Model")}: ${props.label}`}
       align="right"
       placement={props.placement}
       disabled={props.disabled}
@@ -248,7 +251,9 @@ export const AgentMenu: Component<{
     title={t("Agent")}
     label={
       <>
+        <span class="fc-options-name">{t("Agent")}</span>
         <span class="fc-dock-text-label fc-dock-capitalize">{props.value}</span>
+        <Icon name="chevron-right" />
       </>
     }
   >

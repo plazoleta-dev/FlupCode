@@ -168,8 +168,8 @@ code sessions; each tab has its own list, home and input.
 
 ### Choosing an agent in Cowork
 
-In **Chat**, select **Cowork**. Open the agent menu next to the permission mode, or choose
-**+ → Agent** on a phone. Pick **Cowork** for the built-in assistant or any visible primary
+In **Chat**, select **Cowork**. Open **More options** (the sliders next to the
+permission mode) and choose **Agent**, or **+ → Agent** on a phone. Pick **Cowork** for the built-in assistant or any visible primary
 agent from Code. You can switch during the conversation and keep the same project and history.
 The conversation remembers its agent when reopened. Changing it leaves Code's selection alone.
 Choose **Auto** to use the selected agent's configured permissions.

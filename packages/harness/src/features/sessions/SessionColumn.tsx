@@ -289,7 +289,7 @@ export function SessionColumn() {
           onOpenFolder={() => app.router.setFolderOpen(true)}
           onAgentChange={app.composer.changeAgent}
           onPermissionModeChange={app.composer.changePermissionMode}
-          adaptiveChip={
+          adaptiveChip={(onPaused) => (
             <Show
               when={
                 app.sessions.selected() && adaptiveSurfaces(app.connection.harnessCapabilities()).session
@@ -303,10 +303,11 @@ export function SessionColumn() {
                   sessionID={sessionID()}
                   busy={app.sessions.generating()}
                   onWhy={app.router.showDecision}
+                  onPaused={onPaused}
                 />
               )}
             </Show>
-          }
+          )}
         />
         <Show when={app.sessions.chatView() && !app.sessions.selected() && !app.settings.mobileRemote()}>
           <ChatStarters onPick={(text) => app.composer.setPrompt(text)} />

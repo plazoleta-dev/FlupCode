@@ -1,6 +1,9 @@
 import { COWORK_AGENT } from "./chat"
 import type { AgentInfo } from "./engine-types"
 
+/** The agent Code starts with until the reader picks another. */
+export const DEFAULT_AGENT = "plan"
+
 /** The order the dock's agent picker shows before falling back to the engine's order. */
 const PRIMARY_AGENT_ORDER = ["plan", "build"]
 

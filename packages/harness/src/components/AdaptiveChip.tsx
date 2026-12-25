@@ -15,6 +15,8 @@ type AdaptiveChipProps = {
   busy: boolean
   /** Opens the Decisions screen on one decision ("Why?"). */
   onWhy: (decisionID: string) => void
+  /** Tells the dock about a pause, which it shows while the menu holding this chip is closed. */
+  onPaused?: (paused: boolean) => void
 }
 
 /** The chip's own words: it says "paused" in the row itself, so a pause is never out of sight. */
@@ -93,6 +95,8 @@ export const AdaptiveChip: Component<AdaptiveChipProps> = (props) => {
   }
 
   const override = () => current()?.override ?? { paused: false, excludedSkills: [] }
+  createEffect(() => props.onPaused?.(override().paused))
+  onCleanup(() => props.onPaused?.(false))
 
   return (
     <div
@@ -117,10 +121,8 @@ export const AdaptiveChip: Component<AdaptiveChipProps> = (props) => {
           setOpen((value) => !value)
         }}
       >
-        {chipLabel(current()?.override)}
-        <span class="fc-mode-caret">
-          <Icon name="chevron-down" />
-        </span>
+        <span class="fc-options-name">{chipLabel(current()?.override)}</span>
+        <Icon name="chevron-right" />
       </button>
       <Show when={open()}>
         <div
