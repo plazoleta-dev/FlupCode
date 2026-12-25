@@ -31,6 +31,8 @@ const INDICATOR_ID = "flupcode-bridge-indicator"
 
 const state = {
   socket: undefined as WebSocket | undefined,
+  /** Goes up when the port changes, so a `connect` that was still reading the old one gives up. */
+  generation: 0,
   status: "offline" as "offline" | "pairing" | "connected",
   code: "",
   attached: new Set<number>(),
@@ -53,8 +55,11 @@ const send = (message: ExtensionMessage) => {
 
 async function connect() {
   if (state.socket) return
+  const generation = state.generation
   const stored = await chrome.storage.local.get(["port", "token"])
-  if (state.socket) return
+  // Without the second check a late read of the old port takes the socket, and the connection to the
+  // new one, finding it taken, leaves the browser offline until the next alarm.
+  if (state.socket || generation !== state.generation) return
   const socket = new WebSocket(`ws://127.0.0.1:${portOf(stored.port)}${SOCKET_PATH}`)
   state.socket = socket
   const ping = setInterval(() => send({ type: "ping" }), PING_MS)
@@ -375,6 +380,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !("port" in changes)) return
   const old = state.socket
   state.socket = undefined
+  state.generation++
   old?.close()
   void setStatus("offline")
   void releaseAll().then(connect)
