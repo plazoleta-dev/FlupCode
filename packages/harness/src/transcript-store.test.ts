@@ -3,6 +3,7 @@ import { createComputed, createRoot } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { applyTranscriptChange, applyDelta } from "./transcript"
 import type { SessionMessageInfo } from "./engine-types"
+import { createV2Transcript } from "./engine/v2-events"
 
 const transcript = (count: number): SessionMessageInfo[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -104,4 +105,13 @@ describe("applyTranscriptChange", () => {
     applyTranscriptChange(setStore, { apply: (current) => current.filter((message) => message.id !== "msg_0") })
     expect(store.data.map((message) => message.id)).toEqual(["msg_1"])
   })
+})
+
+test("the first token of a step is the transcript's own event, not news of the session list", () => {
+  // Left unrecognised it fell through to the lifecycle events, and every step read the list again.
+  const transcript = createV2Transcript()
+  const seen = ["session.step.first-token", "session.step.streamed", "session.usage.updated"].map((type) =>
+    transcript.reduce({ type, data: { sessionID: "ses_1" } } as Parameters<typeof transcript.reduce>[0]),
+  )
+  expect(seen).toEqual(seen.map(() => ({ sessionID: "ses_1", chars: 0 })))
 })
