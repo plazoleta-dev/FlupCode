@@ -312,8 +312,9 @@ const harness = createHarnessServer({
 })
 
 const stop = async () => {
-  await harness.stop()
   engine.stop(true)
+  // The usage ledger may be mid-read; the database is thrown away with the folder.
+  await Promise.race([harness.stop(), Bun.sleep(500)]).catch(() => undefined)
   // `home` was made by this process, under the system's temporary folder.
   await Bun.$`rm -r ${home}`.quiet().nothrow()
   process.exit(0)
