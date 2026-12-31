@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { FLOW_WINDOW, MAX_REQUEST_BODY, acceptChannel, connectChannel, createTunnelClient, random, serveTunnel, wirePair } from "../src"
+import { FLOW_WINDOW, GZIP_PADDING, MAX_REQUEST_BODY, acceptChannel, connectChannel, createTunnelClient, random, serveTunnel, wirePair } from "../src"
 
 const seen: { authorization: string | null; origin: string | null }[] = []
 let sseCancelled = false
@@ -11,6 +11,9 @@ const transcript = {
     text: `Read the file number ${id} — sí`,
   })),
 }
+
+/** What `/text` answers. */
+let served = ""
 
 const engine = Bun.serve<string | null>({
   port: 0,
@@ -38,6 +41,7 @@ const engine = Bun.serve<string | null>({
       )
     }
     if (url.pathname === "/transcript") return Response.json(transcript)
+    if (url.pathname === "/text") return new Response(served, { headers: { "content-type": "text/plain" } })
     if (url.pathname === "/bodiless") return new Response(null, { headers: { "content-type": "application/json" } })
     if (url.pathname === "/big") return new Response(new Uint8Array(500_000).fill(7))
     if (url.pathname === "/socket") {
@@ -93,12 +97,15 @@ afterAll(() => {
 
 /** What the host has written to the phone's side of the wire, in bytes, framing and sealing included. */
 let hostSent = 0
+/** The size of each frame of it, which is what the relay sees. */
+let hostFrames: number[] = []
 
 async function setup(options: { remoteToken?: () => string | undefined } = {}) {
   const [clientWire, hostWire] = wirePair()
   const send = hostWire.send.bind(hostWire)
   hostWire.send = (data) => {
     hostSent += data.byteLength
+    hostFrames.push(data.byteLength)
     send(data)
   }
   const psk = random(32)
@@ -124,6 +131,37 @@ describe("tunnel", () => {
     // Nothing to compress is not a broken archive.
     expect(await (await tunnel.fetch("https://remote.invalid/bodiless")).text()).toBe("")
     expect(await (await tunnel.fetch("https://remote.invalid/transcript", { method: "HEAD" })).text()).toBe("")
+  })
+
+  test("a compressed answer's size does not tell the relay that a guess was right", async () => {
+    const tunnel = await setup()
+    const frames = async (guess: string) => {
+      served = `${JSON.stringify(transcript.data.slice(0, 40))} KEY=q7hx2mzk94tbw1vscj8r KEY=${guess}`
+      hostFrames = []
+      expect(await (await tunnel.fetch("https://remote.invalid/text")).text()).toBe(served)
+      return { seen: hostFrames, compressed: Bun.gzipSync(served).byteLength }
+    }
+    const right = await frames("q7hx2mzk94tbw1vscj8r")
+    const wrong = await frames("d5pn8yfg30lua6eoi7wc")
+    // The compressor does give it away; what crosses the wire does not.
+    expect(right.compressed).toBeLessThan(wrong.compressed)
+    expect(right.seen).toEqual(wrong.seen)
+  })
+
+  test("a compressed body of any size arrives whole, in padded frames", async () => {
+    const tunnel = await setup()
+    // Text that barely compresses, so that it takes several frames, and more than the flow window.
+    const noise = Buffer.from(crypto.getRandomValues(new Uint8Array(65_536))).toString("base64")
+    const sizes = [0, 1, 4_000, 5_440, 5_460, 87_000, 174_000, FLOW_WINDOW * 3]
+    for (const size of sizes) {
+      served = Array.from({ length: Math.ceil(size / noise.length) }, (_, index) => noise.slice(index) + noise.slice(0, index))
+        .join("")
+        .slice(0, size)
+      hostFrames = []
+      expect(await (await tunnel.fetch("https://remote.invalid/text")).text()).toBe(served)
+      // Between the head and the end: a kind, a tunnel head and a seal around each body frame.
+      expect(hostFrames.slice(1, -1).filter((frame) => (frame - 1 - 5 - 16) % GZIP_PADDING !== 0)).toEqual([])
+    }
   })
 
   test("proxies a request with a body, injecting credentials and dropping the origin", async () => {

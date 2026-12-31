@@ -39,6 +39,14 @@ export const MAX_REQUEST_BODY = 32 * 1024 * 1024
  * events back, and so is anything already compressed, such as an image.
  */
 const COMPRESSIBLE = /^(application\/json|text\/(?!event-stream))/i
+/**
+ * A compressed body is padded to a multiple of this. The relay cannot read a body but sees its size,
+ * and a compressed size says whether text repeats: someone who gets a guess into a conversation could
+ * tell from it that the guess matches a secret already there. Rounded up, sizes that close look alike.
+ */
+export const GZIP_PADDING = 4 * 1024
+/** Each padded frame says first how many bytes at its end are padding. */
+const PADDING_HEAD = 4
 const canGzip = typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined"
 const NULL_BODY_STATUS = new Set([204, 205, 304])
 const DROPPED_REQUEST_HEADERS = new Set([
@@ -88,6 +96,35 @@ function sendChunks(channel: SecureChannel, type: number, stream: number, bytes:
   Array.from({ length: Math.ceil(bytes.byteLength / CHUNK) }, (_, index) =>
     bytes.subarray(index * CHUNK, (index + 1) * CHUNK),
   ).forEach((chunk) => channel.send(encode(type, stream, chunk)))
+}
+
+/**
+ * Cuts a compressed body into frames of a full `CHUNK`, and pads the last one to `GZIP_PADDING`, so
+ * that no frame's size follows the compressor's own output.
+ */
+function padFrames() {
+  const room = CHUNK - PADDING_HEAD
+  let rest: Bytes = new Uint8Array(0)
+  return new TransformStream<Bytes, Bytes>({
+    transform(chunk, controller) {
+      const data = concat(rest, chunk)
+      const full = Math.floor(data.byteLength / room)
+      Array.from({ length: full }, (_, index) => data.subarray(index * room, (index + 1) * room)).forEach((piece) =>
+        controller.enqueue(concat(uint32(0), piece)),
+      )
+      rest = data.slice(full * room)
+    },
+    flush(controller) {
+      const size = PADDING_HEAD + rest.byteLength
+      const padding = Math.ceil(size / GZIP_PADDING) * GZIP_PADDING - size
+      controller.enqueue(concat(uint32(padding), rest, new Uint8Array(padding)))
+    },
+  })
+}
+
+function unpad(payload: Bytes) {
+  const padding = new DataView(payload.buffer, payload.byteOffset).getUint32(0)
+  return payload.slice(PADDING_HEAD, payload.byteLength - padding)
 }
 
 function uint32(value: number) {
@@ -146,6 +183,8 @@ type ClientStream =
       /** Bytes of the body received, and how many of them the host was told were read. */
       received: number
       credited: number
+      /** The body comes compressed, in padded frames. */
+      gzip: boolean
     }
   | { kind: "ws"; socket: TunnelSocket }
 
@@ -254,6 +293,7 @@ export function createTunnelClient(channel: SecureChannel) {
         streams.delete(frame.stream)
         return stream.resolve(new Response(null, init))
       }
+      stream.gzip = head.gzip === true
       const body = new ReadableStream<Bytes>(
         {
           start(controller) {
@@ -275,12 +315,12 @@ export function createTunnelClient(channel: SecureChannel) {
         new ByteLengthQueuingStrategy({ highWaterMark: FLOW_WINDOW }),
       )
       return stream.resolve(
-        new Response(head.gzip === true ? body.pipeThrough(new DecompressionStream("gzip")) : body, init),
+        new Response(stream.gzip ? body.pipeThrough(new DecompressionStream("gzip")) : body, init),
       )
     }
     if (frame.type === Type.resBody) {
       stream.received += frame.payload.byteLength
-      return stream.controller?.enqueue(frame.payload.slice())
+      return stream.controller?.enqueue(stream.gzip ? unpad(frame.payload) : frame.payload.slice())
     }
     if (frame.type === Type.resEnd) {
       streams.delete(frame.stream)
@@ -307,7 +347,7 @@ export function createTunnelClient(channel: SecureChannel) {
     const body = request.body ? new Uint8Array(await request.arrayBuffer()) : undefined
     const id = nextStream++
     const response = new Promise<Response>((resolve, reject) =>
-      streams.set(id, { kind: "http", resolve, reject, received: 0, credited: 0 }),
+      streams.set(id, { kind: "http", resolve, reject, received: 0, credited: 0, gzip: false }),
     )
     sendJson(channel, Type.reqHead, id, {
       method: request.method,
@@ -475,7 +515,7 @@ export function serveTunnel(
       headers: [...response.headers].filter(([name]) => !DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())),
     })
     if (NULL_BODY_STATUS.has(response.status)) return requests.delete(stream)
-    const body = gzip ? response.body?.pipeThrough(new CompressionStream("gzip")) : response.body
+    const body = gzip ? response.body?.pipeThrough(new CompressionStream("gzip")).pipeThrough(padFrames()) : response.body
     const reader = body?.getReader()
     while (reader) {
       const chunk = await reader.read()
