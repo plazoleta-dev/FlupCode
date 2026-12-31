@@ -161,6 +161,7 @@ for (const [name, session] of [["start: home", undefined], ["start: long session
 test("switch sessions", async ({ page }) => {
   const cdp = await open(page, SHORT, { "flupcode.expandedProjects": {} })
   await drawn(page, SHORT)
+  await page.waitForSelector(".fc-project-row")
   // Every project open, so the rows are there to click.
   for (const toggle of (await page.locator(".fc-project-toggle").all()).slice(0, 3))
     if ((await toggle.locator("xpath=../..").locator("[data-session-id]").count()) === 0) await toggle.click()
