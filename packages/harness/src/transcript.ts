@@ -1,3 +1,5 @@
+import { batch } from "solid-js"
+import { reconcile } from "solid-js/store"
 import type { SessionMessageInfo } from "./engine-types"
 
 /**
@@ -36,18 +38,43 @@ export function applyDelta(data: SessionMessageInfo[], input: { messageID?: stri
  * answering, and the window stopped scrolling until the turn ended.
  *
  * Solid can write to a path inside the store, touching one part and telling only what reads it, so
- * a delta costs the same on the first message of a session as on the thousandth. Everything else —
- * a part appearing, a message arriving, either being removed — is rare enough to keep going through
- * the change's own `apply`, which is also what keeps it testable.
+ * a delta costs the same on the first message of a session as on the thousandth.
+ *
+ * A message that arrives or changes (`upserts`) is written the same way, merged into the one it
+ * replaces. Handing the store a new list instead makes it walk every message it holds, tool outputs
+ * included, and wakes everything that reads any of them: some 60ms per event at 600 messages, and a
+ * step is nine of them. Merging also keeps the message on screen mounted, with its opened tools.
+ *
+ * What is left, messages being removed, goes through the change's own `apply`.
  */
 export function applyTranscriptChange(
   setStore: (path: "data", ...rest: unknown[]) => void,
   change: {
     apply: (data: SessionMessageInfo[]) => SessionMessageInfo[]
+    upserts?: () => SessionMessageInfo[]
     delta?: { messageID: string; partID: string; text: string }
   },
 ) {
   const delta = change.delta
+  const upserts = change.upserts
+  if (!delta && upserts)
+    return batch(() =>
+      upserts().forEach((message) => {
+        // The filter sees every message, so it also says where the list ends.
+        const seen = { count: 0, found: false }
+        setStore(
+          "data",
+          (item: SessionMessageInfo) => {
+            seen.count++
+            if (item.id !== message.id) return false
+            seen.found = true
+            return true
+          },
+          reconcile(message, { key: "id" }),
+        )
+        if (!seen.found) setStore("data", seen.count, message)
+      }),
+    )
   if (!delta) return setStore("data", (current: SessionMessageInfo[]) => change.apply(current))
   setStore(
     "data",

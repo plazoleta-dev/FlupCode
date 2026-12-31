@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { createComputed, createRoot } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { applyTranscriptChange, applyDelta } from "./transcript"
 import type { SessionMessageInfo } from "./engine-types"
@@ -57,7 +58,48 @@ describe("applyTranscriptChange", () => {
     expect(replaced).toBe(0)
   })
 
-  test("anything that is not a delta still goes through the rebuild", () => {
+  test("a changed message is merged into the one it replaces, and the rest are not touched", () => {
+    const [store, setStore] = createStore<{ data: SessionMessageInfo[] }>({ data: transcript(200) })
+    const before = store.data.slice()
+    const changed = {
+      ...transcript(200)[199]!,
+      content: [
+        { id: "part_199", type: "text", text: "start and end" },
+        { id: "tool", type: "tool", name: "read" },
+      ],
+    } as unknown as SessionMessageInfo
+    const added = { ...transcript(1)[0]!, id: "msg_new" }
+    const reads = { other: 0 }
+    const dispose = createRoot((dispose) => {
+      createComputed(() => {
+        reads.other++
+        return textOf(store.data[10])
+      })
+      return dispose
+    })
+    applyTranscriptChange(setStore, {
+      upserts: () => [changed, added],
+      apply: () => {
+        throw new Error("the list was rebuilt")
+      },
+    })
+    dispose()
+    expect(store.data.length).toBe(201)
+    expect(store.data[200]!.id).toBe("msg_new")
+    expect(textOf(store.data[199])).toBe("start and end")
+    expect((store.data[199] as unknown as { content: unknown[] }).content.length).toBe(2)
+    // The same objects, so a row drawn from one stays mounted, and nothing about the others woke up.
+    expect(before.every((message, index) => message === store.data[index])).toBe(true)
+    expect(reads.other).toBe(1)
+  })
+
+  test("a message joins an empty transcript", () => {
+    const [store, setStore] = createStore<{ data: SessionMessageInfo[] }>({ data: [] })
+    applyTranscriptChange(setStore, { upserts: () => transcript(1), apply: (current) => current })
+    expect(store.data.map((message) => message.id)).toEqual(["msg_0"])
+  })
+
+  test("a removal still goes through the rebuild", () => {
     const [store, setStore] = createStore<{ data: SessionMessageInfo[] }>({ data: transcript(2) })
     applyTranscriptChange(setStore, { apply: (current) => current.filter((message) => message.id !== "msg_0") })
     expect(store.data.map((message) => message.id)).toEqual(["msg_1"])

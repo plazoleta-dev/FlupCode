@@ -144,6 +144,8 @@ export function createV2Transcript() {
           part.text += event.data.delta
           return {
             ...touched(message),
+            // One slice is not worth reading the message over again: it is written by `delta`.
+            upserts: undefined,
             chars: event.data.delta.length,
             // The id `toMessage` gives the part, so the app can write the slice straight to it.
             delta: { messageID: message.id, partID: `${message.id}:${index}`, text: event.data.delta },
@@ -307,19 +309,26 @@ export type V2TranscriptChange = {
   /** What this event added to the text of the turn, for the running token estimate. */
   chars: number
   apply?: (data: SessionMessageInfo[]) => SessionMessageInfo[]
+  /** The messages the event created or changed, whole: `apply` puts these same ones in the list. */
+  upserts?: () => SessionMessageInfo[]
   delta?: { messageID: string; partID: string; text: string }
   /** The event is about a message this stream did not see start: read the transcript again. */
   stale?: true
 }
 
-/** The messages as the app renders them, each replacing its older copy or joining at the end. */
+/**
+ * The messages as the app renders them, each replacing its older copy or joining at the end. They are
+ * converted when a view asks, on a copy of their own: views write into what they are handed (a delta
+ * grows a part in place), and two of them sharing one object would both write to it.
+ */
 function upsert(sessionID: string, messages: V2Message[]) {
-  const converted = messages.flatMap((message) => toMessage(message) ?? [])
+  const upserts = () => messages.flatMap((message) => toMessage(structuredClone(message)) ?? [])
   return {
     sessionID,
     chars: 0,
+    upserts,
     apply: (data: SessionMessageInfo[]) =>
-      converted.reduce((current, message) => {
+      upserts().reduce((current, message) => {
         const index = current.findIndex((item) => item.id === message.id)
         if (index === -1) return [...current, message]
         return current.map((item, position) => (position === index ? message : item))
