@@ -203,13 +203,6 @@ export function createConnection(app: AppStores) {
     if (remote.status() === "connected") void refetchHealth()
   })
 
-  createEffect(() => {
-    if (!ready()) return
-    void app.sessions.refetchSessions()
-    void app.catalog.refetchModels()
-    void app.catalog.refetchModelDirectory()
-    void app.catalog.refetchProviderDirectory()
-  })
   const serverStatus = () =>
     health.loading ? t("Connecting") : health()?.healthy === true ? t("Connected") : t("Offline")
   const [enginePaths] = createResource(
@@ -237,19 +230,10 @@ export function createConnection(app: AppStores) {
   const configFilesAvailable = () => !!harnessServerUrl() && supports("config-files")
   // Bumped when the reader asks the engine to reload. The engine re-reads its configuration then, so
   // the resources that carry it — the agent, skill and command lists (the catalog store) — must be
-  // asked again.
+  // asked again. A new engine process needs no bump: those resources are off while `ready` is false,
+  // so they ask again on their own when it comes back.
   const [serverReload, setServerReload] = createSignal(0)
   const [serverReloading, setServerReloading] = createSignal(false)
-  // A new engine process rereads its configuration, and the agent, command and skill lists are cached
-  // under the server URL, so they must be asked again when it comes back. `ready` moving to true is
-  // that signal: it only changes when the health poll's answer does.
-  let wasReady = false
-  createEffect(() => {
-    const now = ready()
-    if (now && !wasReady) setServerReload((count) => count + 1)
-    wasReady = now
-  })
-
   const commitServer = () => {
     const next = serverInput().trim()
     if (!next) return
