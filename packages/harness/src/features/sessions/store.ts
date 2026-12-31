@@ -130,34 +130,25 @@ export function createSessions(app: AppStores) {
   }
   // A v2 run is many steps, and the next one only starts once the model streams again, so a step's end
   // says nothing about the run; nor does anything arrive when a run is stopped between steps. While a
-  // run goes on, ask the engine whether it still lists the session as active. A legacy turn — every
-  // Code and Chat turn — never appears there, only in its folder's status map, so both are asked: a
-  // lost `session.idle` otherwise leaves the status line spinning over a turn that already ended.
-  const watchRun = (sessionID: string, delay: number, knownDirectory?: string) => {
+  // run goes on, ask the engine whether it still lists the session as active.
+  const watchRun = (sessionID: string, delay: number) => {
     clearTimeout(idleTimers.get(sessionID))
     idleTimers.set(
       sessionID,
       setTimeout(async () => {
         const engine = createClient(app.connection.serverUrl())
-        // The folder the run was found in outranks the list: a session the list does not carry — one
-        // opened from the palette, or a routine/worktree run outside the page — has no directory to
-        // look up, and without it this poll has no status map to ask and never clears the run.
-        const directory = knownDirectory ?? sessionDirectory(sessionID)
-        const [active, status] = await Promise.all([
-          engine.session.active().catch(() => undefined),
-          directory ? engine.session.status({ directory }).catch(() => undefined) : undefined,
-        ])
+        const active = await engine.session.active().catch(() => undefined)
         if (!idleTimers.has(sessionID)) return
         // A poll nobody answered says nothing. Clearing the run on a missing answer would end the
         // status line because the engine was briefly unreachable, which is the very thing this poll
         // exists to prevent, so keep the run and ask again.
-        if (active === undefined && status === undefined) return watchRun(sessionID, 2000, knownDirectory)
-        if (active?.has(sessionID) !== true && status?.has(sessionID) !== true) {
+        if (active === undefined) return watchRun(sessionID, 2000)
+        if (!active.has(sessionID)) {
           openExecutions.delete(sessionID)
           return setRunning(sessionID, false)
         }
         setRunState((state) => (state[sessionID] ? state : { ...state, [sessionID]: true }))
-        watchRun(sessionID, 2000, knownDirectory)
+        watchRun(sessionID, 2000)
       }, delay),
     )
   }
@@ -192,8 +183,7 @@ export function createSessions(app: AppStores) {
     if (status === "busy" || status === "retry") {
       setRunning(sessionID, true)
       // The turn's end arrives as `session.idle`; when that is lost, this poll notices.
-      const directory = sessionDirectory(sessionID)
-      if (directory) watchRun(sessionID, 2000, directory)
+      watchRun(sessionID, 2000)
     }
     // The engine only says why it is waiting while it retries, so the notice is kept until the turn
     // moves on; otherwise the status line falls back to "Thinking…" between attempts.
@@ -223,7 +213,7 @@ export function createSessions(app: AppStores) {
   // Every session is loaded in one go, walking the engine's cursor to the end. There used to be a
   // "Load more" button that fetched one page at a time, but rebuilding the list when it was pressed
   // dropped the reader's selected session. `SESSION_PAGE` is now only the batch size per request.
-  const SESSION_PAGE = 80
+  const SESSION_PAGE = 1000
   const [sessions, { refetch: refetchSessions }] = createResource(
     () => (app.connection.ready() ? app.connection.serverUrl() : undefined),
     async (url) => {
@@ -254,7 +244,7 @@ export function createSessions(app: AppStores) {
       })
       .catch(() => [] as SessionInfo[])
   // Reply suggestions run in throwaway child sessions that are never shown.
-  const sessionList = () => sessions()?.data?.filter((session) => !isSuggestionSession(session))
+  const sessionList = createMemo(() => sessions()?.data?.filter((session) => !isSuggestionSession(session)))
   // The other computers' sessions, and this one's while the window drives another (ADR-0029). Only a
   // list that came from the engine being driven counts as its own: while the next one loads, the
   // previous engine's list is still on screen.
@@ -284,7 +274,7 @@ export function createSessions(app: AppStores) {
       .filter((session) => !session.parentID && !session.time.archived && runState()[session.id] === true)
       .sort((a, b) => b.time.updated - a.time.updated),
   )
-  const selectedSession = () => sessionList()?.find((session) => session.id === selected())
+  const selectedSession = createMemo(() => sessionList()?.find((session) => session.id === selected()))
   // The walk back from this session to its root, oldest first, for the breadcrumb (H-18). A parent
   // not on the loaded page stops the walk rather than inventing a step.
   const lineage = createMemo(() => {
@@ -948,6 +938,8 @@ export function createSessions(app: AppStores) {
   // A string, so a list that changed without adding a session or ending a turn reads nothing again.
   const homeKey = () => {
     if (!app.connection.ready() || selected() || app.settings.mobileRemote() || chatView()) return undefined
+    // Not before the list is in: its arrival would change the key and add the whole year up twice.
+    if (!sessionList()) return undefined
     return `${sessionList()?.length ?? 0}:${activeSessions().length}`
   }
   const periodFrom = (days: number) => (days ? periodStart(days, Date.now()) : undefined)

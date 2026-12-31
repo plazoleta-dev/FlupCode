@@ -269,10 +269,6 @@ export type EngineClient = {
             from?: number | undefined;
             timezone: string;
         }) => Promise<SessionStats>;
-        /** Which sessions of a folder the engine is working on (on 2.x, the active ones). */
-        status: (input: {
-            directory: string;
-        }) => Promise<Set<string>>;
         /** Stops the turn running on this session: the engine's interrupt. */
         abort: (input: {
             sessionID: string;

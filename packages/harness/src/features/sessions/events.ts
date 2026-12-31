@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, untrack } from "solid-js"
+import { createEffect, onCleanup, untrack } from "solid-js"
 import { createClient } from "../../client"
 import { t } from "../../i18n"
 import { applyTranscriptChange } from "../../transcript"
@@ -74,53 +74,19 @@ export function createEngineEvents(app: AppStores) {
   /**
    * Which sessions are working, asked of the engine itself.
    *
-   * Events only report what happens while a stream is open, so a run that started before this
-   * window connected — one followed from the desktop, say — has no event to announce it.
-   * `/api/session/active` only knows about v2 runs, and a legacy turn — which is now every Code
-   * and Chat turn — shows up in its folder's status map instead. The folder of a session nobody
-   * is streaming is still asked: the home lists what is working before anything is opened.
+   * Events only report what happens while a stream is open, so a run that started before this window
+   * connected — one followed from the desktop, say — has no event to announce it. The engine answers
+   * for every folder at once.
    */
-  const resyncRuns = async (engine: ReturnType<typeof createClient>, directories: string[]) => {
-    const sessions = untrack(app.sessions.sessionList)
-    const [v2Result, ...legacyResults] = await Promise.all([
-      engine.session.active().catch(() => undefined),
-      ...directories.map((directory) => engine.session.status({ directory }).catch(() => undefined)),
-    ])
-    const v2 = v2Result ?? new Set<string>()
-    const legacy = new Set(legacyResults.flatMap((set) => (set ? [...set] : [])))
-    // Each result answers the folder at the same index, so the folder a run was found in is known
-    // even when the session list does not carry the session — which is exactly when it is needed.
-    const legacyDirectories = new Map<string, string>()
-    legacyResults.forEach((set, index) => {
-      const directory = directories[index]
-      if (!set || !directory) return
-      for (const id of set) {
-        legacyDirectories.set(id, directory)
-        app.sessions.rememberDirectory(id, directory)
-      }
-    })
-    const running = new Set([...v2, ...legacy])
-    const known = new Set([
-      ...v2,
-      ...(sessions ?? [])
-        .filter((session) => directories.includes(session.location?.directory ?? ""))
-        .map((session) => session.id),
-    ])
-    // A source that could not be reached answers nothing, so its silence is not evidence: clearing
-    // on it would end a run because the engine was briefly away. Only clear once every source
-    // answered and none of them lists the session.
-    const answered = v2Result !== undefined && legacyResults.every((set) => set !== undefined)
-    if (answered)
-      Object.entries(app.sessions.runState())
-        .filter(([id, isRunning]) => isRunning && known.has(id) && !running.has(id))
-        .forEach(([id]) => app.sessions.setRunning(id, false))
+  const resyncRuns = async (engine: ReturnType<typeof createClient>) => {
+    const running = await engine.session.active()
+    // Only a listed session is cleared: the one being created now may not have reached the engine.
+    ;(untrack(app.sessions.sessionList) ?? [])
+      .filter((session) => app.sessions.runState()[session.id] === true && !running.has(session.id))
+      .forEach((session) => app.sessions.setRunning(session.id, false))
     running.forEach((id) => {
       app.sessions.setRunning(id, true)
-      // A legacy run in a folder this window cannot name is left to its idle event: without the
-      // folder there is no status map to ask, and clearing it on the v2 set alone would be a lie.
-      // The folder the run was found in counts, even when the session list does not carry it.
-      const directory = legacyDirectories.get(id) ?? app.sessions.sessionDirectory(id)
-      if (v2.has(id) || directory) app.sessions.watchRun(id, 2000, directory)
+      app.sessions.watchRun(id, 2000)
     })
   }
 
@@ -143,7 +109,7 @@ export function createEngineEvents(app: AppStores) {
         // re-running it on every change of the session list or the open session would drop and
         // reopen that stream for no reason.
         const resync = () => {
-          void untrack(() => resyncRuns(createClient(url), runDirectories())).catch(() => undefined)
+          void untrack(() => resyncRuns(createClient(url))).catch(() => undefined)
           void app.sessions.refetchPermissions()
           void app.sessions.refetchQuestions()
           void app.sessions.refetchBlocked()
@@ -265,51 +231,6 @@ export function createEngineEvents(app: AppStores) {
         await new Promise((resolve) => setTimeout(resolve, Math.min(10_000, 500 * 2 ** attempt)))
       }
     })()
-  })
-
-  /**
-   * Folders whose runs the resync asks about: what is on screen first, then the code project and
-   * the chats. Every event, transcript included, arrives on the one global stream (V2-21); 1.x's
-   * per-folder streams are gone (TI-12).
-   */
-  const WATCHED_DIRECTORIES = 2
-  const watchedDirectories = () => {
-    const list = app.sessions.sessionList()
-    const directoryOf = (id: string | undefined) =>
-      id
-        ? (list?.find((session) => session.id === id)?.location?.directory ?? app.sessions.sessionDirectories.get(id))
-        : undefined
-    const open = [app.sessions.selected(), ...(app.sessions.splitActive() ? app.sessions.splitPanes() : [])].map(
-      directoryOf,
-    )
-    // What is on screen first: the conversation being read is the one that needs its stream. The
-    // folders behind it (the code project, the chats) come after, so a chat in a project the app
-    // is not browsing still streams instead of being dropped by the budget below.
-    const directories = [...open, app.connection.chatsDirectory(), app.sessions.targetDirectory()].filter(
-      (value): value is string => typeof value === "string" && value.length > 0,
-    )
-    return [...new Set(directories)].slice(0, WATCHED_DIRECTORIES)
-  }
-
-  /** Every folder a loaded session lives in, plus the folders followed live. */
-  const runDirectories = () => [
-    ...new Set([
-      ...watchedDirectories(),
-      ...(app.sessions.sessionList() ?? []).flatMap((session) => session.location?.directory ?? []),
-    ]),
-  ]
-  // A string so a refetched-but-equal list does not re-seed the run state on every turn's refetch.
-  const listedDirectories = createMemo(() =>
-    [...new Set((app.sessions.sessionList() ?? []).flatMap((session) => session.location?.directory ?? []))]
-      .sort()
-      .join("\n"),
-  )
-  // The list arrives after the global stream connects, and a legacy run started in another window
-  // has no event here; re-seed once the folders the list knows about are in.
-  createEffect(() => {
-    const directories = listedDirectories()
-    if (!directories || !app.connection.ready()) return
-    void resyncRuns(createClient(app.connection.serverUrl()), directories.split("\n")).catch(() => undefined)
   })
 
   return {
