@@ -100,6 +100,11 @@ Frames: `[type u8][stream u32][payload]`.
 
 - HTTP: `req-head {method,path,headers}`, `req-body`, `req-end`, `res-head {status,headers}`,
   `res-body`, `res-end`, `abort`. Bodies stream in chunks of up to 64 KiB, so SSE works unchanged.
+- JSON and text answers are gzipped when the client asks (`gzip` in `req-head`), each on its own. Their
+  `res-body` frames are `[padding u32][data][zeros]`, 64 KiB each and the last one padded to a multiple
+  of 4 KiB: a compressed size depends on whether text repeats, so an exact one would let the relay
+  check a guess someone got into the conversation against a secret in it. Padding makes that far
+  harder, not impossible: a size close to a step can still cross it.
 - WebSocket (PTY): `ws-open {path}`, `ws-opened`, `ws-text`, `ws-binary`, `ws-close {code,reason}`.
 - Stream `0` carries control messages (`enrolled`, `ping`).
 - The host only forwards origin-relative paths to its configured engine URL, strips hop-by-hop
