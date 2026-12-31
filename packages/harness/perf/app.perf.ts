@@ -78,10 +78,15 @@ async function during(page: Page, cdp: CDPSession, work: () => Promise<unknown>)
     await cdp.send("Profiler.enable")
     await cdp.send("Profiler.start")
   }
+  if (process.env.PERF_TRACE) await page.context().browser()!.startTracing(page)
   const before = await metrics()
   const from = Date.now()
   await work()
   const after = await metrics()
+  if (process.env.PERF_TRACE) {
+    mkdirSync("test-results/perf", { recursive: true })
+    writeFileSync(`${FILE.replace(/\.json$/, "")}-${from}.trace`, await page.context().browser()!.stopTracing())
+  }
   if (process.env.PERF_PROFILE) {
     mkdirSync("test-results/perf", { recursive: true })
     const { profile } = await cdp.send("Profiler.stop")
