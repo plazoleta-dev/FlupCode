@@ -217,7 +217,7 @@ export const SessionPane: Component<SessionPaneProps> = (props) => {
   const spend = createSessionSpend(() =>
     props.harnessUrl ? { serverUrl: props.harnessUrl, sessionID: sessionID(), messages: list() ?? [] } : undefined,
   )
-  const usage = () => contextFigures(props.session, list() ?? [], currentModel(), props.compaction)
+  const usage = createMemo(() => contextFigures(props.session, list() ?? [], currentModel(), props.compaction))
   const pending = () => pendingPrompts.forSession(sessionID(), list() ?? [], props.serverUrl)
   createEffect(() => pendingPrompts.reconcile(new Set((list() ?? []).map((message) => message.id))))
   const liveUsage = () => {

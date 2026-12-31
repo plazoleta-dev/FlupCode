@@ -194,13 +194,6 @@ export function createComposer(app: AppStores) {
     if (!sessionID || !app.runs.routinesServerAvailable()) return undefined
     return { serverUrl: app.connection.harnessServerUrl(), sessionID, messages: app.sessions.activeMessages() ?? [] }
   })
-  const contextUsage = () =>
-    contextFigures(
-      app.sessions.selectedSession(),
-      app.sessions.activeMessages() ?? [],
-      currentModel(),
-      app.catalog.engineConfig()?.compaction,
-    )
 
   // A tab closed while a suggestion ran leaves its session behind: delete those once they are stale.
   const removedSuggestions = new Set<string>()
@@ -300,6 +293,15 @@ export function createComposer(app: AppStores) {
     if (!ref) return
     return app.catalog.modelList().find((model) => model.providerID === ref.providerID && model.id === ref.id)
   }
+  // A memo: every meter reads it several times over, and it walks the whole transcript.
+  const contextUsage = createMemo(() =>
+    contextFigures(
+      app.sessions.selectedSession(),
+      app.sessions.activeMessages() ?? [],
+      currentModel(),
+      app.catalog.engineConfig()?.compaction,
+    ),
+  )
   const variants = () => currentModel()?.variants ?? []
   const variantKey = () => selectedModel()?.variant
 

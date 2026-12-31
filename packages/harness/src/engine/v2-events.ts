@@ -290,6 +290,7 @@ export function createV2Transcript() {
           missed.clear()
           return { sessionID, chars: 0 }
         case "session.execution.started":
+        case "session.step.first-token":
         case "session.step.streamed":
         case "session.retry.scheduled":
         case "session.usage.updated":
