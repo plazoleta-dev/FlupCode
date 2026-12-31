@@ -462,7 +462,12 @@ export function serveTunnel(
       body: method === "GET" || method === "HEAD" || entry.chunks.length === 0 ? undefined : concat(...entry.chunks),
       signal: entry.abort.signal,
     })
-    const gzip = canGzip && entry.head.gzip === true && COMPRESSIBLE.test(response.headers.get("content-type") ?? "")
+    // Never without a body: the phone would wait for a gzip header that does not come.
+    const gzip =
+      canGzip &&
+      entry.head.gzip === true &&
+      response.body !== null &&
+      COMPRESSIBLE.test(response.headers.get("content-type") ?? "")
     sendJson(channel, Type.resHead, stream, {
       status: response.status,
       statusText: response.statusText,
