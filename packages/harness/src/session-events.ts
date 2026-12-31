@@ -17,6 +17,8 @@ export type SessionEvent =
       sessionID: string
       apply: (data: SessionMessageInfo[]) => SessionMessageInfo[]
       chars: number
+      /** Set when the change is whole messages created or changed; see `applyTranscriptChange`. */
+      upserts?: () => SessionMessageInfo[]
       /**
        * Set when the change is one part growing by one slice, which is all but a handful of the
        * events of a turn. `apply` rebuilds the whole transcript to do it, which costs more the

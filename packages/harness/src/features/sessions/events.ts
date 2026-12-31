@@ -194,7 +194,7 @@ export function createEngineEvents(app: AppStores) {
                 if (v2.sessionID === app.sessions.selected()) app.sessions.setStreamedChars(0)
               }
               if (v2.apply) {
-                const change = { apply: v2.apply, chars: v2.chars, delta: v2.delta }
+                const change = { apply: v2.apply, upserts: v2.upserts, chars: v2.chars, delta: v2.delta }
                 publishSessionEvent({ kind: "message", sessionID: v2.sessionID, ...change })
                 if (v2.sessionID === app.sessions.selected()) {
                   app.sessions.setStreamedChars((value) => value + v2.chars)
