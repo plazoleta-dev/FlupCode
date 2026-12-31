@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, getOwner, onCleanup, runWithOwner, untrack } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
+import { createStore, reconcile, unwrap } from "solid-js/store"
 import { createResource } from "../../resource"
 import { createReconciledList } from "../../reconciled"
 import { downloadFile, sessionJson, sessionMarkdown, type ExportMessage, type ExportOptions } from "../../export"
@@ -34,6 +34,7 @@ import { closePane, keepExisting, openInSplit, showInFocusedPane } from "../../s
 import { closeTab, cycleTab, keepTabs, openTab, tabAfterClose } from "../../tabs"
 import type { AppStores } from "../../app-context"
 import type { Elsewhere } from "./elsewhere"
+import { createTranscriptCache } from "../../transcript-cache"
 
 type Client = ReturnType<typeof createClient>
 
@@ -617,6 +618,18 @@ export function createSessions(app: AppStores) {
   createEffect(() => {
     const value = messages()
     setMessageData(reconcile({ sessionID: value?.sessionID, data: value?.data ?? [] }, { key: "id" }))
+  })
+
+  // A session read a moment ago is drawn at once, and corrected when the engine answers.
+  const transcripts = createTranscriptCache()
+  createEffect(() => {
+    const sessionID = selected()
+    untrack(() => {
+      if (messageData.sessionID === sessionID) return
+      if (messageData.sessionID) transcripts.keep(messageData.sessionID, unwrap(messageData.data))
+      const held = sessionID ? transcripts.get(sessionID) : undefined
+      if (held) setMessageData(reconcile({ sessionID, data: held }, { key: "id" }))
+    })
   })
 
   const activeMessages = () => {
