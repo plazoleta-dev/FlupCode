@@ -38,6 +38,7 @@ const engine = Bun.serve<string | null>({
       )
     }
     if (url.pathname === "/transcript") return Response.json(transcript)
+    if (url.pathname === "/bodiless") return new Response(null, { headers: { "content-type": "application/json" } })
     if (url.pathname === "/big") return new Response(new Uint8Array(500_000).fill(7))
     if (url.pathname === "/socket") {
       if (server.upgrade(request, { data: url.searchParams.get("auth_token") })) return
@@ -120,6 +121,9 @@ describe("tunnel", () => {
     const response = await tunnel.fetch("https://remote.invalid/transcript")
     expect(await response.json()).toEqual(transcript)
     expect(hostSent - from).toBeLessThan(JSON.stringify(transcript).length / 4)
+    // Nothing to compress is not a broken archive.
+    expect(await (await tunnel.fetch("https://remote.invalid/bodiless")).text()).toBe("")
+    expect(await (await tunnel.fetch("https://remote.invalid/transcript", { method: "HEAD" })).text()).toBe("")
   })
 
   test("proxies a request with a body, injecting credentials and dropping the origin", async () => {
