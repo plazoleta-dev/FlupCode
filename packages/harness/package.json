@@ -13,6 +13,7 @@
     "test": "bun test --conditions browser src",
     "test:e2e": "playwright test",
     "test:e2e:engine": "playwright test --config playwright.engine.config.ts",
+    "perf": "playwright test --config playwright.perf.config.ts",
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
