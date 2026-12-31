@@ -4,6 +4,14 @@ import { FLOW_WINDOW, MAX_REQUEST_BODY, acceptChannel, connectChannel, createTun
 const seen: { authorization: string | null; origin: string | null }[] = []
 let sseCancelled = false
 
+const transcript = {
+  data: Array.from({ length: 2000 }, (_, id) => ({
+    id: `msg_${id}`,
+    type: "assistant",
+    text: `Read the file number ${id} — sí`,
+  })),
+}
+
 const engine = Bun.serve<string | null>({
   port: 0,
   fetch(request, server) {
@@ -29,6 +37,7 @@ const engine = Bun.serve<string | null>({
         { headers: { "content-type": "text/event-stream" } },
       )
     }
+    if (url.pathname === "/transcript") return Response.json(transcript)
     if (url.pathname === "/big") return new Response(new Uint8Array(500_000).fill(7))
     if (url.pathname === "/socket") {
       if (server.upgrade(request, { data: url.searchParams.get("auth_token") })) return
@@ -105,6 +114,14 @@ async function setup(options: { remoteToken?: () => string | undefined } = {}) {
 }
 
 describe("tunnel", () => {
+  test("a transcript crosses the wire compressed and arrives whole", async () => {
+    const tunnel = await setup()
+    const from = hostSent
+    const response = await tunnel.fetch("https://remote.invalid/transcript")
+    expect(await response.json()).toEqual(transcript)
+    expect(hostSent - from).toBeLessThan(JSON.stringify(transcript).length / 4)
+  })
+
   test("proxies a request with a body, injecting credentials and dropping the origin", async () => {
     const tunnel = await setup()
     const response = await tunnel.fetch("https://remote.invalid/echo?x=1", {

@@ -33,6 +33,13 @@ export const FLOW_WINDOW = 1024 * 1024
 const CREDIT_STEP = FLOW_WINDOW / 4
 /** The largest request body the host accepts from a phone; anything over is answered 413 unsent. */
 export const MAX_REQUEST_BODY = 32 * 1024 * 1024
+/**
+ * What is worth compressing: a transcript is megabytes of JSON that shrink several times over, and it
+ * all goes through the phone's connection. An event stream is left alone, since a compressor holds its
+ * events back, and so is anything already compressed, such as an image.
+ */
+const COMPRESSIBLE = /^(application\/json|text\/(?!event-stream))/i
+const canGzip = typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined"
 const NULL_BODY_STATUS = new Set([204, 205, 304])
 const DROPPED_REQUEST_HEADERS = new Set([
   "host",
@@ -247,30 +254,28 @@ export function createTunnelClient(channel: SecureChannel) {
         streams.delete(frame.stream)
         return stream.resolve(new Response(null, init))
       }
+      const body = new ReadableStream<Bytes>(
+        {
+          start(controller) {
+            stream.controller = controller
+          },
+          // Called as the reader takes chunks out: what left the queue was read, and the host may
+          // send that much more.
+          pull(controller) {
+            const read = stream.received - (FLOW_WINDOW - (controller.desiredSize ?? 0)) - stream.credited
+            if (read < CREDIT_STEP || !streams.has(frame.stream)) return
+            stream.credited += read
+            channel.send(encode(Type.credit, frame.stream, uint32(read)))
+          },
+          cancel() {
+            if (!streams.delete(frame.stream)) return
+            channel.send(encode(Type.abort, frame.stream))
+          },
+        },
+        new ByteLengthQueuingStrategy({ highWaterMark: FLOW_WINDOW }),
+      )
       return stream.resolve(
-        new Response(
-          new ReadableStream<Bytes>(
-            {
-              start(controller) {
-                stream.controller = controller
-              },
-              // Called as the reader takes chunks out: what left the queue was read, and the host may
-              // send that much more.
-              pull(controller) {
-                const read = stream.received - (FLOW_WINDOW - (controller.desiredSize ?? 0)) - stream.credited
-                if (read < CREDIT_STEP || !streams.has(frame.stream)) return
-                stream.credited += read
-                channel.send(encode(Type.credit, frame.stream, uint32(read)))
-              },
-              cancel() {
-                if (!streams.delete(frame.stream)) return
-                channel.send(encode(Type.abort, frame.stream))
-              },
-            },
-            new ByteLengthQueuingStrategy({ highWaterMark: FLOW_WINDOW }),
-          ),
-          init,
-        ),
+        new Response(head.gzip === true ? body.pipeThrough(new DecompressionStream("gzip")) : body, init),
       )
     }
     if (frame.type === Type.resBody) {
@@ -309,6 +314,8 @@ export function createTunnelClient(channel: SecureChannel) {
       path: url.pathname + url.search,
       headers: [...request.headers],
       flow: true,
+      // Asked for, never assumed: a host that predates it ignores this and answers as before.
+      gzip: canGzip,
     })
     if (body) sendChunks(channel, Type.reqBody, id, body)
     channel.send(encode(Type.reqEnd, id))
@@ -455,13 +462,16 @@ export function serveTunnel(
       body: method === "GET" || method === "HEAD" || entry.chunks.length === 0 ? undefined : concat(...entry.chunks),
       signal: entry.abort.signal,
     })
+    const gzip = canGzip && entry.head.gzip === true && COMPRESSIBLE.test(response.headers.get("content-type") ?? "")
     sendJson(channel, Type.resHead, stream, {
       status: response.status,
       statusText: response.statusText,
+      gzip,
       headers: [...response.headers].filter(([name]) => !DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())),
     })
     if (NULL_BODY_STATUS.has(response.status)) return requests.delete(stream)
-    const reader = response.body?.getReader()
+    const body = gzip ? response.body?.pipeThrough(new CompressionStream("gzip")) : response.body
+    const reader = body?.getReader()
     while (reader) {
       const chunk = await reader.read()
       if (chunk.done) break
